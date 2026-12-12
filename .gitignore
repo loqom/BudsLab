@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+*/build/
+*/*/build/
+
+# Android / IDE
+.idea/
+*.iml
+local.properties
+*.apk
+*.ap_
+*.aab
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Keystores / Secrets
+*.jks
+*.keystore
+keystore.properties
+
+# OS
+.DS_Store
+Thumbs.db
