@@ -48,9 +48,16 @@ class BudsBluetoothManager @Inject constructor(
         private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
     }
 
+    private val eventLog = BluetoothEventLog(maxEntries = 40)
+
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    @Volatile
+    private var a2dpProxy: BluetoothA2dp? = null
+    @Volatile
+    private var receiverRegistered = false
 
     private val _deviceState = MutableStateFlow(buildDisconnectedState("Initialising Bluetooth monitor"))
     override val deviceState: StateFlow<BudsDeviceState> = _deviceState.asStateFlow()
@@ -58,22 +65,13 @@ class BudsBluetoothManager @Inject constructor(
     private val _pairedDevices = MutableStateFlow<List<BudsDeviceState>>(emptyList())
     override val pairedDevices: StateFlow<List<BudsDeviceState>> = _pairedDevices.asStateFlow()
 
-    @Volatile
-    private var a2dpProxy: BluetoothA2dp? = null
-    @Volatile
-    private var receiverRegistered = false
-    private val logs = mutableListOf<String>()
-
     init {
         registerReceivers()
         setupA2dpProxy()
     }
 
     private fun logEvent(msg: String) {
-        synchronized(logs) {
-            logs.add(0, msg)
-            if (logs.size > 40) logs.removeAt(logs.lastIndex)
-        }
+        eventLog.add(msg)
     }
 
     private fun registerReceivers() {
@@ -336,5 +334,5 @@ class BudsBluetoothManager @Inject constructor(
         )
     }
 
-    private fun snapshotLogs(): List<String> = synchronized(logs) { logs.toList() }
+    private fun snapshotLogs(): List<String> = eventLog.snapshot()
 }
