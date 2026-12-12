@@ -9,11 +9,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import com.budslab.core.audio.BudsDspAudioProcessor
 import com.budslab.core.database.PlaylistDao
 import com.budslab.core.database.PlaylistEntity
@@ -65,7 +68,7 @@ class MusicPlayerRepositoryImpl @Inject constructor(
         ): AudioSink {
             return DefaultAudioSink.Builder(context)
                 .setAudioProcessors(arrayOf(dspProcessor))
-                .setEnableFloatOutput(false)
+                .setEnableFloatOutput(true)
                 .build()
         }
     }
@@ -115,6 +118,10 @@ class MusicPlayerRepositoryImpl @Inject constructor(
                     systemAudioRepository.attachSystemEffectToSession(audioSessionId)
                 }
                 syncState()
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                applyReplayGainFromTracks(tracks)
             }
         })
 
@@ -275,6 +282,57 @@ class MusicPlayerRepositoryImpl @Inject constructor(
 
     override suspend fun setReplayGainEnabled(enabled: Boolean) {
         _playerState.value = _playerState.value.copy(replayGainEnabled = enabled)
+        withContext(Dispatchers.Main.immediate) {
+            if (enabled) {
+                applyReplayGainFromTracks(exoPlayer.currentTracks)
+            } else {
+                dspProcessor.setReplayGainDb(0f)
+            }
+        }
+    }
+
+    private fun applyReplayGainFromTracks(tracks: Tracks) {
+        if (!_playerState.value.replayGainEnabled) {
+            dspProcessor.setReplayGainDb(0f)
+            return
+        }
+        var trackGainDb: Float? = null
+        var albumGainDb: Float? = null
+
+        for (group in tracks.groups) {
+            for (i in 0 until group.length) {
+                val metadata = group.getTrackFormat(i).metadata ?: continue
+                for (m in 0 until metadata.length()) {
+                    when (val entry = metadata.get(m)) {
+                        is VorbisComment -> {
+                            if (entry.key.equals("REPLAYGAIN_TRACK_GAIN", ignoreCase = true)) {
+                                trackGainDb = parseReplayGainDb(entry.value)
+                            } else if (entry.key.equals("REPLAYGAIN_ALBUM_GAIN", ignoreCase = true)) {
+                                albumGainDb = parseReplayGainDb(entry.value)
+                            }
+                        }
+                        is TextInformationFrame -> {
+                            if (entry.id == "TXXX" && entry.description.equals("REPLAYGAIN_TRACK_GAIN", ignoreCase = true)) {
+                                trackGainDb = parseReplayGainDb(entry.values.firstOrNull())
+                            } else if (entry.id == "TXXX" && entry.description.equals("REPLAYGAIN_ALBUM_GAIN", ignoreCase = true)) {
+                                albumGainDb = parseReplayGainDb(entry.values.firstOrNull())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dspProcessor.setReplayGainDb(trackGainDb ?: albumGainDb ?: 0f)
+    }
+
+    private fun parseReplayGainDb(raw: String?): Float? {
+        if (raw.isNullOrBlank()) return null
+        val cleaned = raw.trim().replace("dB", "", ignoreCase = true).trim()
+        return cleaned.toFloatOrNull()?.coerceIn(-15f, 12f)
+    }
+
+    fun release() {
+        exoPlayer.release()
     }
 
     override suspend fun createPlaylist(name: String, trackIds: List<Long>) {

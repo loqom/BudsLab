@@ -1,5 +1,6 @@
 package com.budslab.audioengine.spatial
 
+import com.budslab.audioengine.dsp.StereoFrame
 import com.budslab.audioengine.filters.BiquadFilter
 import com.budslab.domain.model.FilterType
 import com.budslab.domain.model.SpatialConfig
@@ -16,7 +17,6 @@ class SpatialProcessor(private var sampleRateHz: Int = 48000) {
     private val crossfeedLpL = BiquadFilter()
     private val crossfeedLpR = BiquadFilter()
 
-    // Simple fixed-size circular delay line for optional ambience/reverb (zero allocations in callback)
     private val delaySize = 4096
     private val delayL = FloatArray(delaySize)
     private val delayR = FloatArray(delaySize)
@@ -29,14 +29,12 @@ class SpatialProcessor(private var sampleRateHz: Int = 48000) {
         crossfeedLpR.setParameters(FilterType.LOW_PASS, 750f, 0f, 0.707f, sr, newConfig.enabled && newConfig.crossfeedAmount > 0.01f)
     }
 
-    fun processStereo(left: Float, right: Float): Pair<Float, Float> {
-        if (!config.enabled) return left to right
+    fun processFrame(frame: StereoFrame) {
+        if (!config.enabled) return
 
-        // Mid-Side encoding
-        var mid = 0.5f * (left + right)
-        var side = 0.5f * (left - right)
+        var mid = 0.5f * (frame.left + frame.right)
+        var side = 0.5f * (frame.left - frame.right)
 
-        // Stereo width + Mid/Side balance
         val width = config.stereoWidth.coerceIn(0f, 2.0f)
         val msBal = config.midSideBalance.coerceIn(-1f, 1f)
         val midGain = if (msBal > 0f) 1f - msBal * 0.5f else 1f
@@ -48,7 +46,6 @@ class SpatialProcessor(private var sampleRateHz: Int = 48000) {
         var outL = mid + side
         var outR = mid - side
 
-        // Crossfeed
         val cf = config.crossfeedAmount.coerceIn(0f, 0.6f) * 0.35f
         if (cf > 0.001f) {
             val crossR = crossfeedLpL.processSample(outR) * cf
@@ -57,7 +54,6 @@ class SpatialProcessor(private var sampleRateHz: Int = 48000) {
             outR = outR * (1f - cf * 0.5f) + crossL
         }
 
-        // Optional Virtual Ambience / Reverb
         val ambMix = (if (config.reverbEnabled) config.reverbMix else 0f) + config.virtualAmbience * 0.15f
         if (ambMix > 0.005f) {
             val tap1 = (writeIdx - 720 + delaySize) % delaySize
@@ -75,11 +71,11 @@ class SpatialProcessor(private var sampleRateHz: Int = 48000) {
             outR += wetR * ambMix.coerceIn(0f, 0.45f)
         }
 
-        // L/R Balance
         val bal = config.lrBalance.coerceIn(-1f, 1f)
         if (bal > 0f) outL *= (1f - bal) else if (bal < 0f) outR *= (1f + bal)
 
-        return outL to outR
+        frame.left = outL
+        frame.right = outR
     }
 
     fun reset() {

@@ -70,11 +70,11 @@ class VocalClarityProcessor(private var sampleRateHz: Int = 48000) {
         deEssSidechainR.setParameters(FilterType.BAND_PASS, 6800f, 0f, 2.0f, sr, active)
     }
 
-    fun processStereo(left: Float, right: Float): Pair<Float, Float> {
-        if (!config.enabled) return left to right
+    fun processFrame(frame: StereoFrame) {
+        if (!config.enabled) return
 
-        var l = maleBandL.processSample(left)
-        var r = maleBandR.processSample(right)
+        var l = maleBandL.processSample(frame.left)
+        var r = maleBandR.processSample(frame.right)
 
         l = femaleBandL.processSample(l)
         r = femaleBandR.processSample(r)
@@ -107,7 +107,8 @@ class VocalClarityProcessor(private var sampleRateHz: Int = 48000) {
             r = deEssCutR.processSample(r)
         }
 
-        return l to r
+        frame.left = l
+        frame.right = r
     }
 
     fun reset() {

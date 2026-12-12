@@ -1,5 +1,6 @@
 package com.budslab.audioengine.dynamics
 
+import com.budslab.audioengine.dsp.StereoFrame
 import com.budslab.audioengine.filters.BiquadFilter
 import com.budslab.core.common.AudioFormatters
 import com.budslab.domain.model.DynamicsConfig
@@ -10,17 +11,16 @@ import kotlin.math.tanh
 
 /**
  * Broadband & 3-Band Multiband Compressor + Peak Limiter + Soft Clipper.
+ * Uses primitive fields and [StereoFrame] to avoid per-frame allocations.
  */
 class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
     private var config = DynamicsConfig()
 
-    // Broadband envelope
     private var compEnvDb = -60f
     private var limiterGain = 1.0f
     var lastGainReductionDb: Float = 0f
         private set
 
-    // Multiband crossover filters
     private val lowLpL = BiquadFilter()
     private val lowLpR = BiquadFilter()
     private val highHpL = BiquadFilter()
@@ -28,6 +28,10 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
     private var lowEnvDb = -60f
     private var midEnvDb = -60f
     private var highEnvDb = -60f
+
+    // Reusable scalar state for envelope computation (zero allocation)
+    private var scratchEnvDb = -60f
+    private var scratchGrDb = 0f
 
     fun configure(newConfig: DynamicsConfig, sr: Int) {
         config = newConfig
@@ -38,9 +42,9 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
         highHpR.setParameters(FilterType.HIGH_PASS, 3500f, 0f, 0.707f, sr, newConfig.multibandEnabled)
     }
 
-    fun processStereo(left: Float, right: Float): Pair<Float, Float> {
-        var l = left
-        var r = right
+    fun processFrame(frame: StereoFrame) {
+        var l = frame.left
+        var r = frame.right
         var totalGrDb = 0f
 
         if (config.multibandEnabled) {
@@ -51,12 +55,12 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
             val midL = l - lowL - highL
             val midR = r - lowR - highR
 
-            val (gLow, envL) = computeBandGain(maxOf(abs(lowL), abs(lowR)), lowEnvDb, config.lowBandThresholdDb, config.lowBandRatio, 15f, 140f)
-            lowEnvDb = envL
-            val (gMid, envM) = computeBandGain(maxOf(abs(midL), abs(midR)), midEnvDb, config.midBandThresholdDb, config.midBandRatio, 10f, 100f)
-            midEnvDb = envM
-            val (gHigh, envH) = computeBandGain(maxOf(abs(highL), abs(highR)), highEnvDb, config.highBandThresholdDb, config.highBandRatio, 6f, 80f)
-            highEnvDb = envH
+            val gLow = computeCompressorGainScalar(maxOf(abs(lowL), abs(lowR)), lowEnvDb, config.lowBandThresholdDb, config.lowBandRatio, 3f, 15f, 140f)
+            lowEnvDb = scratchEnvDb
+            val gMid = computeCompressorGainScalar(maxOf(abs(midL), abs(midR)), midEnvDb, config.midBandThresholdDb, config.midBandRatio, 3f, 10f, 100f)
+            midEnvDb = scratchEnvDb
+            val gHigh = computeCompressorGainScalar(maxOf(abs(highL), abs(highR)), highEnvDb, config.highBandThresholdDb, config.highBandRatio, 3f, 6f, 80f)
+            highEnvDb = scratchEnvDb
 
             l = lowL * gLow + midL * gMid + highL * gHigh
             r = lowR * gLow + midR * gMid + highR * gHigh
@@ -64,7 +68,7 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
 
         if (config.compressorEnabled) {
             val peak = maxOf(abs(l), abs(r))
-            val (gain, nextEnv, grDb) = computeCompressorGain(
+            val gain = computeCompressorGainScalar(
                 peak = peak,
                 prevEnvDb = compEnvDb,
                 thresholdDb = config.thresholdDb,
@@ -73,8 +77,8 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
                 attackMs = config.attackMs,
                 releaseMs = config.releaseMs
             )
-            compEnvDb = nextEnv
-            totalGrDb += grDb
+            compEnvDb = scratchEnvDb
+            totalGrDb += scratchGrDb
             val makeup = AudioFormatters.dbToLinear(config.makeupGainDb)
             l *= gain * makeup
             r *= gain * makeup
@@ -103,22 +107,11 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
         }
 
         lastGainReductionDb = totalGrDb
-        return l to r
+        frame.left = l
+        frame.right = r
     }
 
-    private fun computeBandGain(
-        peak: Float,
-        prevEnvDb: Float,
-        thresholdDb: Float,
-        ratio: Float,
-        attackMs: Float,
-        releaseMs: Float
-    ): Pair<Float, Float> {
-        val (g, env, _) = computeCompressorGain(peak, prevEnvDb, thresholdDb, ratio, 3f, attackMs, releaseMs)
-        return g to env
-    }
-
-    private fun computeCompressorGain(
+    private fun computeCompressorGainScalar(
         peak: Float,
         prevEnvDb: Float,
         thresholdDb: Float,
@@ -126,7 +119,7 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
         kneeDb: Float,
         attackMs: Float,
         releaseMs: Float
-    ): Triple<Float, Float, Float> {
+    ): Float {
         val inputDb = AudioFormatters.linearToDb(peak)
         val attackCoeff = exp(-1.0 / ((attackMs.coerceAtLeast(0.5f) / 1000.0) * sampleRateHz)).toFloat()
         val releaseCoeff = exp(-1.0 / ((releaseMs.coerceAtLeast(5f) / 1000.0) * sampleRateHz)).toFloat()
@@ -149,7 +142,9 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
             else -> -overDb * (1f - 1f / safeRatio)
         }
 
-        return Triple(AudioFormatters.dbToLinear(grDb), envDb, grDb)
+        scratchEnvDb = envDb
+        scratchGrDb = grDb
+        return AudioFormatters.dbToLinear(grDb)
     }
 
     private fun softClip(x: Float): Float {

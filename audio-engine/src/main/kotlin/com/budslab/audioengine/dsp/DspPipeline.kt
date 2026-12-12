@@ -31,6 +31,10 @@ class DspPipeline(sampleRateHz: Int = 48000) {
     private val dynamicsProcessor = DynamicsProcessor(sampleRateHz)
     private val spatialProcessor = SpatialProcessor(sampleRateHz)
     private val fftAnalyzer = FftAnalyzer(1024)
+    private val frame = StereoFrame()
+
+    @Volatile
+    private var replayGainLinear: Float = 1.0f
 
     @Volatile
     var latestMetrics: AudioMetricsSnapshot = AudioMetricsSnapshot()
@@ -38,6 +42,11 @@ class DspPipeline(sampleRateHz: Int = 48000) {
 
     init {
         configure(currentProfile, sampleRateHz, immediate = true)
+    }
+
+    fun setReplayGainDb(gainDb: Float) {
+        val clamped = gainDb.coerceIn(-15.0f, 12.0f)
+        replayGainLinear = AudioFormatters.dbToLinear(clamped)
     }
 
     fun configure(profile: SoundProfile, sampleRateHz: Int = currentSampleRate, immediate: Boolean = false) {
@@ -91,26 +100,25 @@ class DspPipeline(sampleRateHz: Int = 48000) {
             if (!r.isFinite()) r = 0f
 
             if (!bypass) {
+                l *= replayGainLinear
+                r *= replayGainLinear
+
                 l = equalizer.processLeft(l)
                 r = equalizer.processRight(r)
 
-                if (!efficiency) {
-                    val bassOut = bassProcessor.processStereo(l, r)
-                    l = bassOut.first
-                    r = bassOut.second
+                frame.left = l
+                frame.right = r
 
-                    val vocalOut = vocalProcessor.processStereo(l, r)
-                    l = vocalOut.first
-                    r = vocalOut.second
+                if (!efficiency) {
+                    bassProcessor.processFrame(frame)
+                    vocalProcessor.processFrame(frame)
                 }
 
-                val dynOut = dynamicsProcessor.processStereo(l, r)
-                l = dynOut.first
-                r = dynOut.second
+                dynamicsProcessor.processFrame(frame)
+                spatialProcessor.processFrame(frame)
 
-                val spatOut = spatialProcessor.processStereo(l, r)
-                l = spatOut.first
-                r = spatOut.second
+                l = frame.left
+                r = frame.right
             }
 
             if (abs(l) > 0.999f || abs(r) > 0.999f) clipping = true

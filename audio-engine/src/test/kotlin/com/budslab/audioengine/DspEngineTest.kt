@@ -3,13 +3,17 @@ package com.budslab.audioengine
 import com.budslab.audioengine.analysis.SignalGenerator
 import com.budslab.audioengine.analysis.TestSignalType
 import com.budslab.audioengine.dsp.DspPipeline
+import com.budslab.audioengine.dsp.StereoFrame
 import com.budslab.audioengine.dynamics.DynamicsProcessor
 import com.budslab.audioengine.filters.BiquadFilter
 import com.budslab.audioengine.spatial.SpatialProcessor
+import com.budslab.domain.model.BassConfig
 import com.budslab.domain.model.DynamicsConfig
+import com.budslab.domain.model.EqConfig
 import com.budslab.domain.model.FilterType
 import com.budslab.domain.model.SoundProfile
 import com.budslab.domain.model.SpatialConfig
+import com.budslab.domain.model.VocalConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,13 +56,15 @@ class DspEngineTest {
             ),
             48000
         )
-        // Ceiling -1.0 dB ~ 0.89125 linear
+        val frame = StereoFrame()
         var maxPeak = 0f
         for (i in 0 until 4096) {
             val hot = sin(2.0 * PI * 440.0 * i / 48000.0).toFloat() * 2.5f
-            val (l, r) = dynamics.processStereo(hot, hot)
-            assertTrue(l.isFinite() && r.isFinite())
-            if (abs(l) > maxPeak) maxPeak = abs(l)
+            frame.left = hot
+            frame.right = hot
+            dynamics.processFrame(frame)
+            assertTrue(frame.left.isFinite() && frame.right.isFinite())
+            if (abs(frame.left) > maxPeak) maxPeak = abs(frame.left)
         }
         assertTrue("Limiter exceeded ceiling: $maxPeak", maxPeak <= 0.90f)
     }
@@ -77,13 +83,14 @@ class DspEngineTest {
             ),
             48000
         )
-        val (l, r) = spatial.processStereo(0.8f, -0.2f)
-        assertEquals(l, r, 1e-5f)
-        assertEquals(0.3f, l, 1e-5f)
+        val frame = StereoFrame(0.8f, -0.2f)
+        spatial.processFrame(frame)
+        assertEquals(frame.left, frame.right, 1e-5f)
+        assertEquals(0.3f, frame.left, 1e-5f)
     }
 
     @Test
-    fun `dsp pipeline bypass leaves input signal intact`() {
+    fun `dsp pipeline bypass leaves input signal intact and still updates metrics`() {
         val pipeline = DspPipeline(48000)
         pipeline.configure(SoundProfile(masterBypass = true), 48000, immediate = true)
         val input = FloatArray(1024) { idx -> sin(2.0 * PI * 1000.0 * (idx / 2) / 48000.0).toFloat() * 0.5f }
@@ -92,6 +99,28 @@ class DspEngineTest {
         for (i in input.indices) {
             assertEquals(input[i], copy[i], 1e-5f)
         }
+        assertTrue("Expected metrics peak > -10 dB during bypass", pipeline.latestMetrics.peakLeftDb > -10f)
+    }
+
+    @Test
+    fun `dsp pipeline applies replaygain attenuation accurately`() {
+        val pipeline = DspPipeline(48000)
+        val neutralProfile = SoundProfile(
+            masterBypass = false,
+            eq = EqConfig(enabled = false, preampDb = 0f),
+            bass = BassConfig(enabled = false),
+            vocal = VocalConfig(enabled = false),
+            dynamics = DynamicsConfig(compressorEnabled = false, multibandEnabled = false, softClipperEnabled = false, limiterEnabled = false),
+            spatial = SpatialConfig(enabled = false)
+        )
+        pipeline.configure(neutralProfile, 48000, immediate = true)
+        pipeline.setReplayGainDb(-6.0f)
+
+        val buf = FloatArray(512) { idx -> sin(2.0 * PI * 1000.0 * (idx / 2) / 48000.0).toFloat() * 0.8f }
+        pipeline.processInterleavedStereo(buf)
+        val peak = buf.maxOf { abs(it) }
+        // -6 dB is ~0.5012x of 0.8 = ~0.401
+        assertEquals(0.401f, peak, 0.02f)
     }
 
     @Test

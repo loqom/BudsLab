@@ -19,6 +19,9 @@ import javax.inject.Singleton
 /**
  * Media3 AudioProcessor bridging ExoPlayer decoded PCM directly through
  * Buds Lab's 32-bit float DspPipeline.
+ *
+ * Preserves 32-bit PCM_FLOAT output when input is PCM_FLOAT (for float-capable AudioSinks)
+ * and safely handles PCM_16BIT fallback.
  */
 @UnstableApi
 @Singleton
@@ -30,12 +33,24 @@ class BudsDspAudioProcessor @Inject constructor() : BaseAudioProcessor() {
     val metrics: StateFlow<AudioMetricsSnapshot> = _metrics.asStateFlow()
 
     @Volatile
+    private var lastProfile: SoundProfile = SoundProfile()
+
+    @Volatile
     var playerBypass: Boolean = false
+        set(value) {
+            field = value
+            pipeline.configure(lastProfile.copy(masterBypass = lastProfile.masterBypass || value))
+        }
 
     private var floatScratch = FloatArray(4096)
 
     fun updateProfile(profile: SoundProfile) {
+        lastProfile = profile
         pipeline.configure(profile.copy(masterBypass = profile.masterBypass || playerBypass))
+    }
+
+    fun setReplayGainDb(gainDb: Float) {
+        pipeline.setReplayGainDb(gainDb)
     }
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
@@ -48,10 +63,16 @@ class BudsDspAudioProcessor @Inject constructor() : BaseAudioProcessor() {
             throw UnhandledAudioFormatException(inputAudioFormat)
         }
         pipeline.updateSampleRate(inputAudioFormat.sampleRate)
+        // Preserve PCM_FLOAT when input is float; otherwise output PCM_16BIT.
+        val outEncoding = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            C.ENCODING_PCM_FLOAT
+        } else {
+            C.ENCODING_PCM_16BIT
+        }
         return AudioFormat(
             inputAudioFormat.sampleRate,
             inputAudioFormat.channelCount,
-            C.ENCODING_PCM_16BIT
+            outEncoding
         )
     }
 
@@ -75,15 +96,23 @@ class BudsDspAudioProcessor @Inject constructor() : BaseAudioProcessor() {
             }
         }
 
-        if (!playerBypass) {
-            pipeline.processInterleavedStereo(floatScratch, sampleCount)
-            _metrics.value = pipeline.latestMetrics
-        }
+        // Always run pipeline so metrics/FFT update even when masterBypass / playerBypass is active
+        pipeline.processInterleavedStereo(floatScratch, sampleCount)
+        _metrics.value = pipeline.latestMetrics
 
-        val outBuffer = replaceOutputBuffer(sampleCount * 2).order(ByteOrder.nativeOrder())
-        for (i in 0 until sampleCount) {
-            val s = (floatScratch[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
-            outBuffer.putShort(s)
+        val isFloatOutput = outputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val outBytes = if (isFloatOutput) sampleCount * 4 else sampleCount * 2
+        val outBuffer = replaceOutputBuffer(outBytes).order(ByteOrder.nativeOrder())
+
+        if (isFloatOutput) {
+            for (i in 0 until sampleCount) {
+                outBuffer.putFloat(floatScratch[i].coerceIn(-1.0f, 1.0f))
+            }
+        } else {
+            for (i in 0 until sampleCount) {
+                val s = (floatScratch[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+                outBuffer.putShort(s)
+            }
         }
         outBuffer.flip()
     }

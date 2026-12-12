@@ -51,11 +51,11 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
         harmonicBpR.setParameters(FilterType.BAND_PASS, newConfig.crossoverHz * 2.0f, 0f, 1.0f, sr, active)
     }
 
-    fun processStereo(left: Float, right: Float): Pair<Float, Float> {
-        if (!config.enabled) return left to right
+    fun processFrame(frame: StereoFrame) {
+        if (!config.enabled) return
 
-        var l = subShelfL.processSample(left)
-        var r = subShelfR.processSample(right)
+        var l = subShelfL.processSample(frame.left)
+        var r = subShelfR.processSample(frame.right)
 
         l = midMudCutL.processSample(l)
         r = midMudCutR.processSample(r)
@@ -101,7 +101,8 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
             outR = outR.coerceIn(-1.5f, 1.5f)
         }
 
-        return outL to outR
+        frame.left = outL
+        frame.right = outR
     }
 
     fun reset() {

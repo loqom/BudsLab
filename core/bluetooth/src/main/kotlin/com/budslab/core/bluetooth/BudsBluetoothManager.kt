@@ -58,7 +58,10 @@ class BudsBluetoothManager @Inject constructor(
     private val _pairedDevices = MutableStateFlow<List<BudsDeviceState>>(emptyList())
     override val pairedDevices: StateFlow<List<BudsDeviceState>> = _pairedDevices.asStateFlow()
 
+    @Volatile
     private var a2dpProxy: BluetoothA2dp? = null
+    @Volatile
+    private var receiverRegistered = false
     private val logs = mutableListOf<String>()
 
     init {
@@ -74,6 +77,7 @@ class BudsBluetoothManager @Inject constructor(
     }
 
     private fun registerReceivers() {
+        if (receiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
@@ -82,13 +86,26 @@ class BudsBluetoothManager @Inject constructor(
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(btReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                // System Bluetooth broadcasts originate from system UID, so RECEIVER_EXPORTED is required on API 33+
+                context.registerReceiver(btReceiver, filter, Context.RECEIVER_EXPORTED)
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 context.registerReceiver(btReceiver, filter)
             }
+            receiverRegistered = true
         } catch (e: Exception) {
             logEvent("Receiver registration skipped: ${e.message}")
+        }
+    }
+
+    fun release() {
+        if (receiverRegistered) {
+            runCatching { context.unregisterReceiver(btReceiver) }
+            receiverRegistered = false
+        }
+        a2dpProxy?.let { proxy ->
+            runCatching { bluetoothAdapter?.closeProfileProxy(BluetoothProfile.A2DP, proxy) }
+            a2dpProxy = null
         }
     }
 
