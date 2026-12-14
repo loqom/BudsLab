@@ -79,6 +79,8 @@ class SoundProfileRepositoryImpl @Inject constructor(
             val active = if (slot == "B") profB else profA
             _activeProfile.value = active
             dspProcessor.updateProfile(active)
+            systemAudioRepository.attachSystemEffectToSession(0)
+            systemAudioRepository.syncProfileToSystemEffect(active)
         }
     }
 
@@ -150,21 +152,19 @@ class PresetRepositoryImpl @Inject constructor(
 
     init {
         scope.launch {
-            if (presetDao.count() == 0) {
-                val entities = BuiltInPresets.all.map { preset ->
-                    PresetEntity(
-                        id = preset.id,
-                        name = preset.name,
-                        category = preset.category.name,
-                        isBuiltIn = true,
-                        description = preset.description,
-                        profileJson = json.encodeToString(preset.profile),
-                        createdAtEpochMs = 0L,
-                        updatedAtEpochMs = 0L
-                    )
-                }
-                presetDao.upsertAll(entities)
+            val entities = BuiltInPresets.all.map { preset ->
+                PresetEntity(
+                    id = preset.id,
+                    name = preset.name,
+                    category = preset.category.name,
+                    isBuiltIn = true,
+                    description = preset.description,
+                    profileJson = json.encodeToString(preset.profile),
+                    createdAtEpochMs = 0L,
+                    updatedAtEpochMs = 0L
+                )
             }
+            presetDao.upsertAll(entities)
         }
     }
 

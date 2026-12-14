@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:audio"))
     implementation(project(":core:permissions"))
+    implementation(project(":audio-engine"))
     implementation(project(":domain"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)

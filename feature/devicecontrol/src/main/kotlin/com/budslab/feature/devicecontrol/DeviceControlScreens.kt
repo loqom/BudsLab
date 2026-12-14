@@ -147,6 +147,8 @@ fun BluetoothManagerScreen(
 @Composable
 fun GalaxyBudsPanelScreen(
     onBack: () -> Unit,
+    onOpenBtManager: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     viewModel: DeviceControlViewModel = hiltViewModel()
 ) {
     val state by viewModel.deviceState.collectAsStateWithLifecycle()
@@ -158,12 +160,12 @@ fun GalaxyBudsPanelScreen(
             .background(BudsColors.Background)
     ) {
         BudsTopBar(
-            title = "GALAXY BUDS CORE",
-            subtitle = "SM-R410 // CAPABILITY MATRIX",
+            title = "Devices",
+            subtitle = "Samsung Galaxy Buds Core & Audio Compatibility",
             onBack = onBack,
             actions = {
-                OutlinedButton(onClick = { viewModel.probeSpp() }) {
-                    Text("PROBE SPP", style = MaterialTheme.typography.labelSmall)
+                OutlinedButton(onClick = onOpenBtManager) {
+                    Text("Paired", style = MaterialTheme.typography.labelSmall)
                 }
             }
         )
@@ -176,30 +178,46 @@ fun GalaxyBudsPanelScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             BudsCard(accentBorder = state.isConnected) {
-                Text(state.deviceName, style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    text = if (state.isConnected) "Connected • ${state.codecName} • ${state.sampleRateHz} Hz"
-                    else "Disconnected (Audio DSP remains fully active in Buds Lab Player)",
+                    text = if (state.isConnected) "Connected" else "Disconnected",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = if (state.isConnected) BudsColors.AccentRed else BudsColors.SecondaryText
+                    )
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(state.deviceName, style = MaterialTheme.typography.headlineMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (state.isConnected) {
+                        "${state.modelCode} • Codec: ${state.codecName} • ${state.sampleRateHz} Hz"
+                    } else {
+                        "Buds Lab's 32-bit DSP player remains available even without earbuds connected."
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
-                        Text("OVERALL", style = MaterialTheme.typography.labelSmall)
-                        Text(state.overallBatteryPercent?.let { "$it%" } ?: "N/A", style = MaterialTheme.typography.titleLarge)
+                        Text("Battery", style = MaterialTheme.typography.labelSmall)
+                        Text(state.overallBatteryPercent?.let { "$it%" } ?: "Unavailable", style = MaterialTheme.typography.titleLarge)
                     }
                     Column {
-                        Text("LEFT", style = MaterialTheme.typography.labelSmall)
-                        Text(state.leftBatteryPercent?.let { "$it%" } ?: "Unverified", style = MaterialTheme.typography.titleLarge)
+                        Text("Codec", style = MaterialTheme.typography.labelSmall)
+                        Text(if (state.isConnected) state.codecName else "—", style = MaterialTheme.typography.titleMedium)
                     }
                     Column {
-                        Text("RIGHT", style = MaterialTheme.typography.labelSmall)
-                        Text(state.rightBatteryPercent?.let { "$it%" } ?: "Unverified", style = MaterialTheme.typography.titleLarge)
+                        Text("Sample Rate", style = MaterialTheme.typography.labelSmall)
+                        Text(if (state.sampleRateHz > 0) "${state.sampleRateHz} Hz" else "—", style = MaterialTheme.typography.titleMedium)
                     }
-                    Column {
-                        Text("CASE", style = MaterialTheme.typography.labelSmall)
-                        Text(state.caseBatteryPercent?.let { "$it%" } ?: "Unverified", style = MaterialTheme.typography.titleLarge)
-                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { viewModel.probeSpp() }, modifier = Modifier.weight(1f)) {
+                    Text("Probe SPP")
+                }
+                OutlinedButton(onClick = onOpenDiagnostics, modifier = Modifier.weight(1f)) {
+                    Text("Audio Compatibility")
                 }
             }
 

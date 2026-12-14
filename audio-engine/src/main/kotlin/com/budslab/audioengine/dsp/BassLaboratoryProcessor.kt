@@ -29,26 +29,33 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
 
     private var config = BassConfig()
     private var env = 0f
-    private var prevLowL = 0f
-    private var prevLowR = 0f
+    private var envCoeff = 0.999f
+    private var fastTransientEnv = 0f
+    private var slowTransientEnv = 0f
+    private var fastCoeff = 0.9f
+    private var slowCoeff = 0.995f
 
     fun configure(newConfig: BassConfig, sr: Int) {
         config = newConfig
-        sampleRateHz = sr
+        sampleRateHz = sr.coerceAtLeast(8000)
         val active = newConfig.enabled
 
-        val subBoostDb = (newConfig.subBassIntensity * 6.0f + newConfig.bassDepthDb * 0.5f).coerceIn(0f, 10f)
-        subShelfL.setParameters(FilterType.LOW_SHELF, newConfig.crossoverHz * 0.7f, subBoostDb, 0.75f, sr, active)
-        subShelfR.setParameters(FilterType.LOW_SHELF, newConfig.crossoverHz * 0.7f, subBoostDb, 0.75f, sr, active)
+        envCoeff = exp(-1.0 / (0.04 * sampleRateHz)).toFloat()
+        fastCoeff = exp(-1.0 / (0.004 * sampleRateHz)).toFloat()
+        slowCoeff = exp(-1.0 / (0.045 * sampleRateHz)).toFloat()
 
-        midMudCutL.setParameters(FilterType.PEAKING, 215f, -newConfig.midBassReductionDb.coerceIn(0f, 8f), 1.3f, sr, active)
-        midMudCutR.setParameters(FilterType.PEAKING, 215f, -newConfig.midBassReductionDb.coerceIn(0f, 8f), 1.3f, sr, active)
+        val subBoostDb = (newConfig.subBassIntensity * 6.0f + newConfig.bassDepthDb * 0.55f).coerceIn(0f, 11f)
+        subShelfL.setParameters(FilterType.LOW_SHELF, newConfig.crossoverHz * 0.7f, subBoostDb, 0.75f, sampleRateHz, active)
+        subShelfR.setParameters(FilterType.LOW_SHELF, newConfig.crossoverHz * 0.7f, subBoostDb, 0.75f, sampleRateHz, active)
 
-        crossoverLpL.setParameters(FilterType.LOW_PASS, newConfig.crossoverHz, 0f, 0.707f, sr, active)
-        crossoverLpR.setParameters(FilterType.LOW_PASS, newConfig.crossoverHz, 0f, 0.707f, sr, active)
+        midMudCutL.setParameters(FilterType.PEAKING, 215f, -newConfig.midBassReductionDb.coerceIn(0f, 8f), 1.3f, sampleRateHz, active)
+        midMudCutR.setParameters(FilterType.PEAKING, 215f, -newConfig.midBassReductionDb.coerceIn(0f, 8f), 1.3f, sampleRateHz, active)
 
-        harmonicBpL.setParameters(FilterType.BAND_PASS, newConfig.crossoverHz * 2.0f, 0f, 1.0f, sr, active)
-        harmonicBpR.setParameters(FilterType.BAND_PASS, newConfig.crossoverHz * 2.0f, 0f, 1.0f, sr, active)
+        crossoverLpL.setParameters(FilterType.LOW_PASS, newConfig.crossoverHz, 0f, 0.707f, sampleRateHz, active)
+        crossoverLpR.setParameters(FilterType.LOW_PASS, newConfig.crossoverHz, 0f, 0.707f, sampleRateHz, active)
+
+        harmonicBpL.setParameters(FilterType.BAND_PASS, newConfig.crossoverHz * 2.0f, 0f, 1.0f, sampleRateHz, active)
+        harmonicBpR.setParameters(FilterType.BAND_PASS, newConfig.crossoverHz * 2.0f, 0f, 1.0f, sampleRateHz, active)
     }
 
     fun processFrame(frame: StereoFrame) {
@@ -65,8 +72,7 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
 
         // Dynamic bass envelope (boosts quieter bass, backs off on loud peaks)
         val level = maxOf(abs(lowL), abs(lowR))
-        val coeff = exp(-1.0 / (0.04 * sampleRateHz)).toFloat()
-        env = env * coeff + level * (1f - coeff)
+        env = env * envCoeff + level * (1f - envCoeff)
         val dynamicGain = if (config.dynamicResponse > 0f) {
             1f + config.dynamicResponse * 0.45f * (1f - env.coerceIn(0f, 1f))
         } else 1f
@@ -82,11 +88,13 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
             harmonicBpR.processSample(shaped) * harmAmount
         } else 0f
 
-        // Bass punch (low-frequency transient derivative)
-        val punchL = (lowL - prevLowL) * config.punch * 0.65f
-        val punchR = (lowR - prevLowR) * config.punch * 0.65f
-        prevLowL = lowL
-        prevLowR = lowR
+        // Bass punch (transient detector: fast envelope minus slow envelope on low band)
+        fastTransientEnv = fastTransientEnv * fastCoeff + level * (1f - fastCoeff)
+        slowTransientEnv = slowTransientEnv * slowCoeff + level * (1f - slowCoeff)
+        val transient = (fastTransientEnv - slowTransientEnv).coerceIn(0f, 0.5f)
+        val punchBoost = transient * config.punch * 2.2f
+        val punchL = lowL * punchBoost
+        val punchR = lowR * punchBoost
 
         // Warmth (gentle saturation on low band)
         val warmthMix = config.warmth * 0.25f
@@ -110,6 +118,6 @@ class BassLaboratoryProcessor(private var sampleRateHz: Int = 48000) {
         midMudCutL.reset(); midMudCutR.reset()
         crossoverLpL.reset(); crossoverLpR.reset()
         harmonicBpL.reset(); harmonicBpR.reset()
-        env = 0f; prevLowL = 0f; prevLowR = 0f
+        env = 0f; fastTransientEnv = 0f; slowTransientEnv = 0f
     }
 }

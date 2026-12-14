@@ -27,11 +27,13 @@ class SystemAudioController @Inject constructor() : SystemAudioRepository {
     private var equalizerEffect: Equalizer? = null
     private var dynamicsEffect: DynamicsProcessing? = null
     private var attachedSessionId: Int = -1
+    private var globalMixAttached: Boolean = false
 
     override suspend fun refreshCapabilities() {
         _capabilities.value = inspectDeviceCapabilities(
             sessionId = attachedSessionId.coerceAtLeast(0),
-            active = equalizerEffect?.enabled == true || (Build.VERSION.SDK_INT >= 28 && dynamicsEffect?.enabled == true)
+            active = equalizerEffect?.enabled == true || (Build.VERSION.SDK_INT >= 28 && dynamicsEffect?.enabled == true),
+            globalMixOk = globalMixAttached
         )
     }
 
@@ -56,14 +58,17 @@ class SystemAudioController @Inject constructor() : SystemAudioRepository {
                 }
             }
             attachedSessionId = sessionId
+            globalMixAttached = (sessionId == 0)
             refreshCapabilities()
             AppResult.Success(Unit)
         } catch (e: Exception) {
-            // Note: Android 9+ restricts session 0 (global output mix) for third-party apps on most OEMs including Nothing OS.
+            // Android 9+ restricts session 0 (global output mix) for third-party apps on Nothing OS and most OEMs.
+            globalMixAttached = false
+            attachedSessionId = -1
             refreshCapabilities()
             AppResult.Error(
-                "Could not attach system AudioEffect to session $sessionId: ${e.message}. " +
-                    "Buds Lab's full 32-bit float DSP engine remains active inside the Buds Lab Music Player."
+                "External-app system processing (session $sessionId) is restricted by Android/Nothing OS: ${e.message}. " +
+                    "Full 32-bit float DSP is active in the Buds Lab Music Player."
             )
         }
     }
@@ -109,7 +114,7 @@ class SystemAudioController @Inject constructor() : SystemAudioRepository {
         }
     }
 
-    private fun inspectDeviceCapabilities(sessionId: Int, active: Boolean): SystemAudioCapabilities {
+    private fun inspectDeviceCapabilities(sessionId: Int, active: Boolean, globalMixOk: Boolean = false): SystemAudioCapabilities {
         val descriptors = try {
             AudioEffect.queryEffects()?.map { "${it.name} (${it.type})" }.orEmpty()
         } catch (_: Exception) {
@@ -121,20 +126,18 @@ class SystemAudioController @Inject constructor() : SystemAudioRepository {
             descriptors.any { it.contains("Dynamics", ignoreCase = true) }
 
         val summary = buildString {
-            append("Android API ${Build.VERSION.SDK_INT} (${Build.MODEL}). ")
-            append("Standard third-party apps cannot intercept arbitrary external app audio streams without root/privileged permissions. ")
-            if (hasDp) {
-                append("DynamicsProcessing API is present for attached audio sessions. ")
-            } else if (hasEq) {
-                append("Standard Equalizer AudioEffect is available for attached sessions. ")
+            if (globalMixOk && active) {
+                append("Global AudioEffect session 0 is attached on ${Build.MODEL}. ")
+            } else {
+                append("External apps (Apple Music, YouTube Music) cannot be intercepted by third-party apps on Android ${Build.VERSION.RELEASE} (${Build.MODEL}) without root. ")
             }
-            append("For guaranteed 32-bit float DSP (20-band EQ, Bass Synthesis, Vocal Clarity, Multiband), use the built-in Buds Lab Player.")
+            append("Full 32-bit float DSP (20-band EQ, Bass Boost, Vocal Clarity, Dynamics) is active inside the Buds Lab Music Player.")
         }
 
         return SystemAudioCapabilities(
             androidApiLevel = Build.VERSION.SDK_INT,
             deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
-            globalMixProcessingAvailable = false, // Honest default until explicitly attached to session 0 without error
+            globalMixProcessingAvailable = globalMixOk,
             dynamicsProcessingSupported = hasDp,
             equalizerEffectSupported = hasEq,
             sessionEffectActive = active,

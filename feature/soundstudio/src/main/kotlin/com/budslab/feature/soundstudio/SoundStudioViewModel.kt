@@ -4,26 +4,42 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.budslab.audioengine.dsp.EqualizerBank
 import com.budslab.domain.model.AudioMetricsSnapshot
+import com.budslab.domain.model.AudioPreset
 import com.budslab.domain.model.FilterType
 import com.budslab.domain.model.SoundProfile
 import com.budslab.domain.repository.MusicPlayerRepository
+import com.budslab.domain.repository.PresetRepository
 import com.budslab.domain.repository.SoundProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class SoundStudioViewModel @Inject constructor(
     private val soundProfileRepository: SoundProfileRepository,
+    presetRepository: PresetRepository,
     musicPlayerRepository: MusicPlayerRepository
 ) : ViewModel() {
 
     val activeProfile: StateFlow<SoundProfile> = soundProfileRepository.activeProfile
     val activeSlot: StateFlow<String> = soundProfileRepository.activeSlot
     val liveMetrics: StateFlow<AudioMetricsSnapshot> = musicPlayerRepository.liveMetrics
+    val quickPresets: StateFlow<List<AudioPreset>> = presetRepository.observePresets()
+        .map { list ->
+            val preferredIds = listOf("bass_crystal_vocals", "bass_monster", "vocal_god", "audiophile_balanced")
+            preferredIds.mapNotNull { id -> list.firstOrNull { it.id == id } }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val eqCalculator = EqualizerBank(48000)
+
+    fun applyPreset(preset: AudioPreset) {
+        viewModelScope.launch { soundProfileRepository.applyPreset(preset) }
+    }
 
     fun computeResponseCurve(profile: SoundProfile): List<Pair<Float, Float>> =
         eqCalculator.computeResponseCurve(profile.eq, 48000, 96)

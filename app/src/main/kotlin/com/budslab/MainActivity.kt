@@ -6,11 +6,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.budslab.core.design.theme.BudsColors
 import com.budslab.core.design.theme.BudsLabTheme
@@ -34,6 +50,19 @@ import com.budslab.feature.soundstudio.SpatialLabScreen
 import com.budslab.feature.soundstudio.VocalLabScreen
 import dagger.hilt.android.AndroidEntryPoint
 
+private data class BottomNavTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+)
+
+private val bottomNavTabs = listOf(
+    BottomNavTab("dashboard", "Home", Icons.Default.Home),
+    BottomNavTab("sound_studio", "Equalizer", Icons.Default.Equalizer),
+    BottomNavTab("music_player", "Player", Icons.Default.LibraryMusic),
+    BottomNavTab("buds_panel", "Devices", Icons.Default.Bluetooth)
+)
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,119 +70,145 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BudsLabTheme {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = BudsColors.Background
-                ) { innerPadding ->
-                    BudsLabNavHost(modifier = Modifier.padding(innerPadding))
-                }
+                BudsLabRoot()
             }
         }
     }
 }
 
 @Composable
-fun BudsLabNavHost(modifier: Modifier = Modifier) {
+fun BudsLabRoot() {
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute in bottomNavTabs.map { it.route }
 
-    NavHost(
-        navController = navController,
-        startDestination = "splash",
-        modifier = modifier
-    ) {
-        // 1. Splash
-        composable("splash") {
-            SplashScreen(
-                onFinished = { onboardingDone ->
-                    val dest = if (onboardingDone) "dashboard" else "onboarding"
-                    navController.navigate(dest) {
-                        popUpTo("splash") { inclusive = true }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = BudsColors.Background,
+        bottomBar = {
+            if (showBottomBar) {
+                androidx.compose.foundation.layout.Column {
+                    HorizontalDivider(thickness = 1.dp, color = BudsColors.Divider)
+                    NavigationBar(
+                        containerColor = BudsColors.Surface,
+                        contentColor = BudsColors.PrimaryText
+                    ) {
+                        bottomNavTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = BudsColors.AccentRed,
+                                    selectedTextColor = BudsColors.PrimaryText,
+                                    unselectedIconColor = BudsColors.SecondaryText,
+                                    unselectedTextColor = BudsColors.SecondaryText,
+                                    indicatorColor = BudsColors.AccentRedDim
+                                )
+                            )
+                        }
                     }
                 }
-            )
+            }
         }
-        // 2. Onboarding
-        composable("onboarding") {
-            OnboardingScreen(
-                onContinue = {
-                    navController.navigate("dashboard") {
-                        popUpTo("onboarding") { inclusive = true }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = "splash",
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable("splash") {
+                SplashScreen(
+                    onFinished = { onboardingDone ->
+                        val dest = if (onboardingDone) "dashboard" else "onboarding"
+                        navController.navigate(dest) {
+                            popUpTo("splash") { inclusive = true }
+                        }
                     }
-                }
-            )
-        }
-        // 3. Dashboard
-        composable("dashboard") {
-            DashboardScreen(onNavigate = { route -> navController.navigate(route) })
-        }
-        // 4. Sound Studio (20-band Graphic EQ)
-        composable("sound_studio") {
-            SoundStudioScreen(
-                onBack = { navController.popBackStack() },
-                onNavigateParametric = { navController.navigate("parametric_eq") }
-            )
-        }
-        // 5. Parametric EQ
-        composable("parametric_eq") {
-            ParametricEqScreen(onBack = { navController.popBackStack() })
-        }
-        // 6. Bass Laboratory
-        composable("bass_lab") {
-            BassLabScreen(onBack = { navController.popBackStack() })
-        }
-        // 7. Vocal & Clarity Laboratory
-        composable("vocal_lab") {
-            VocalLabScreen(onBack = { navController.popBackStack() })
-        }
-        // 8. Spatial Audio Laboratory
-        composable("spatial_lab") {
-            SpatialLabScreen(onBack = { navController.popBackStack() })
-        }
-        // 9. Dynamic Processing
-        composable("dynamics") {
-            DynamicsScreen(onBack = { navController.popBackStack() })
-        }
-        // 10. Music Player
-        composable("music_player") {
-            MusicPlayerScreen(onBack = { navController.popBackStack() })
-        }
-        // 11. Audio Visualiser & Testing Tools
-        composable("audio_lab") {
-            AudioLabScreen(onBack = { navController.popBackStack() })
-        }
-        // 12. Personal Sound Calibration
-        composable("calibration") {
-            CalibrationScreen(onBack = { navController.popBackStack() })
-        }
-        // 13. Bluetooth Device Manager
-        composable("bt_manager") {
-            BluetoothManagerScreen(
-                onBack = { navController.popBackStack() },
-                onOpenBudsPanel = { navController.navigate("buds_panel") }
-            )
-        }
-        // 14. Galaxy Buds Core Control Panel
-        composable("buds_panel") {
-            GalaxyBudsPanelScreen(onBack = { navController.popBackStack() })
-        }
-        // 15. Audio Diagnostics
-        composable("diagnostics") {
-            DiagnosticsScreen(onBack = { navController.popBackStack() })
-        }
-        // 16. Preset Library
-        composable("presets") {
-            PresetLibraryScreen(onBack = { navController.popBackStack() })
-        }
-        // 17. Settings
-        composable("settings") {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenAboutPermissions = { navController.navigate("about_permissions") }
-            )
-        }
-        // 18. About & Permissions
-        composable("about_permissions") {
-            AboutPermissionsScreen(onBack = { navController.popBackStack() })
+                )
+            }
+            composable("onboarding") {
+                OnboardingScreen(
+                    onContinue = {
+                        navController.navigate("dashboard") {
+                            popUpTo("onboarding") { inclusive = true }
+                        }
+                    }
+                )
+            }
+            composable("dashboard") {
+                DashboardScreen(onNavigate = { route -> navController.navigate(route) })
+            }
+            composable("sound_studio") {
+                SoundStudioScreen(
+                    onBack = { navController.popBackStack() },
+                    onNavigateParametric = { navController.navigate("parametric_eq") },
+                    onNavigateSubLab = { route -> navController.navigate(route) }
+                )
+            }
+            composable("parametric_eq") {
+                ParametricEqScreen(onBack = { navController.popBackStack() })
+            }
+            composable("bass_lab") {
+                BassLabScreen(onBack = { navController.popBackStack() })
+            }
+            composable("vocal_lab") {
+                VocalLabScreen(onBack = { navController.popBackStack() })
+            }
+            composable("spatial_lab") {
+                SpatialLabScreen(onBack = { navController.popBackStack() })
+            }
+            composable("dynamics") {
+                DynamicsScreen(onBack = { navController.popBackStack() })
+            }
+            composable("music_player") {
+                MusicPlayerScreen(onBack = { navController.popBackStack() })
+            }
+            composable("audio_lab") {
+                AudioLabScreen(onBack = { navController.popBackStack() })
+            }
+            composable("calibration") {
+                CalibrationScreen(onBack = { navController.popBackStack() })
+            }
+            composable("bt_manager") {
+                BluetoothManagerScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBudsPanel = { navController.navigate("buds_panel") }
+                )
+            }
+            composable("buds_panel") {
+                GalaxyBudsPanelScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenBtManager = { navController.navigate("bt_manager") },
+                    onOpenDiagnostics = { navController.navigate("diagnostics") }
+                )
+            }
+            composable("diagnostics") {
+                DiagnosticsScreen(onBack = { navController.popBackStack() })
+            }
+            composable("presets") {
+                PresetLibraryScreen(onBack = { navController.popBackStack() })
+            }
+            composable("settings") {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAboutPermissions = { navController.navigate("about_permissions") }
+                )
+            }
+            composable("about_permissions") {
+                AboutPermissionsScreen(onBack = { navController.popBackStack() })
+            }
         }
     }
 }

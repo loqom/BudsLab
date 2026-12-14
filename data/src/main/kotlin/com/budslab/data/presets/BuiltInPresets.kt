@@ -21,66 +21,66 @@ object BuiltInPresets {
     val all: List<AudioPreset> = listOf(
         AudioPreset(
             id = "bass_crystal_vocals",
-            name = "Bass + Crystal Vocals",
+            name = "Bass + Vocal",
             category = PresetCategory.SIGNATURE,
             isBuiltIn = true,
-            description = "Buds Lab default signature: deep controlled sub-bass, clean mids, crystal vocals, smooth air.",
+            description = "Powerful controlled bass, crystal-clear vocals, and detailed instruments without clipping.",
             profile = SoundProfile(
                 id = "bass_crystal_vocals",
-                name = "Bass + Crystal Vocals",
-                eq = eqWithGains(3.0f, 3.5f, 3.0f, 2.0f, 1.0f, 0f, -1.0f, -1.2f, -0.5f, 0f, 0.5f, 1.0f, 1.8f, 2.5f, 2.8f, 2.0f, 1.0f, -0.5f, 1.0f, 1.8f),
-                bass = BassConfig(enabled = true, subBassIntensity = 0.6f, bassDepthDb = 4.0f, punch = 0.5f, warmth = 0.35f, midBassReductionDb = 2.0f, harmonicIntensity = 0.42f, dynamicResponse = 0.55f, crossoverHz = 110f),
-                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.45f, femaleVocalPresence = 0.6f, acousticClarity = 0.5f, dialogueClarity = 0.4f, trebleBrightness = 0.3f, airEnhancement = 0.45f, deEsserAmount = 0.45f, harshnessReduction = 0.35f),
-                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -18f, ratio = 2.4f, makeupGainDb = 1.5f, limiterEnabled = true),
+                name = "Bass + Vocal",
+                eq = eqWithGains(3.5f, 4.0f, 3.5f, 2.2f, 1.0f, 0f, -1.2f, -1.4f, -0.5f, 0f, 0.6f, 1.2f, 2.0f, 2.8f, 3.2f, 2.2f, 1.2f, -0.4f, 1.2f, 2.0f, preamp = -1.5f),
+                bass = BassConfig(enabled = true, subBassIntensity = 0.65f, bassDepthDb = 4.5f, punch = 0.55f, warmth = 0.35f, midBassReductionDb = 2.0f, harmonicIntensity = 0.45f, dynamicResponse = 0.55f, crossoverHz = 110f),
+                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.50f, femaleVocalPresence = 0.65f, acousticClarity = 0.55f, dialogueClarity = 0.45f, trebleBrightness = 0.32f, airEnhancement = 0.48f, deEsserAmount = 0.45f, harshnessReduction = 0.35f),
+                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -18f, ratio = 2.2f, makeupGainDb = 2.0f, limiterEnabled = true, limiterCeilingDb = -0.2f),
                 spatial = SpatialConfig(enabled = true, stereoWidth = 1.15f, crossfeedAmount = 0.12f, virtualAmbience = 0.10f)
             )
         ),
         AudioPreset(
             id = "bass_monster",
-            name = "Bass Monster",
+            name = "Bass Boost",
             category = PresetCategory.ELECTRONIC,
             isBuiltIn = true,
-            description = "Maximum sub-bass impact and harmonic weight with protected limiter headroom.",
+            description = "Strong, punchy low frequencies and controlled sub-bass without muddy vocals.",
             profile = SoundProfile(
                 id = "bass_monster",
-                name = "Bass Monster",
-                eq = eqWithGains(5.5f, 6.0f, 5.5f, 4.0f, 2.5f, 1.0f, -1.5f, -2.0f, -1.0f, 0f, 0f, 0.5f, 1.0f, 1.5f, 1.5f, 1.0f, 0.5f, 0f, 1.0f, 1.5f, preamp = -4.5f),
-                bass = BassConfig(enabled = true, subBassIntensity = 0.90f, bassDepthDb = 7.5f, punch = 0.80f, warmth = 0.55f, midBassReductionDb = 2.5f, harmonicIntensity = 0.70f, dynamicResponse = 0.70f, crossoverHz = 125f),
-                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.30f, femaleVocalPresence = 0.45f, deEsserAmount = 0.50f),
-                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -16f, ratio = 2.8f, makeupGainDb = 2.0f, limiterEnabled = true, limiterCeilingDb = -0.3f),
+                name = "Bass Boost",
+                eq = eqWithGains(5.5f, 6.0f, 5.5f, 4.0f, 2.5f, 0.8f, -1.8f, -2.2f, -1.0f, 0f, 0.3f, 0.6f, 1.0f, 1.5f, 1.5f, 1.0f, 0.5f, 0f, 1.0f, 1.5f, preamp = -2.5f),
+                bass = BassConfig(enabled = true, subBassIntensity = 0.90f, bassDepthDb = 7.5f, punch = 0.82f, warmth = 0.55f, midBassReductionDb = 2.8f, harmonicIntensity = 0.72f, dynamicResponse = 0.70f, crossoverHz = 120f),
+                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.35f, femaleVocalPresence = 0.45f, deEsserAmount = 0.50f),
+                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -16f, ratio = 2.6f, makeupGainDb = 2.5f, limiterEnabled = true, limiterCeilingDb = -0.2f),
                 spatial = SpatialConfig(enabled = true, stereoWidth = 1.10f, crossfeedAmount = 0.10f)
             )
         ),
         AudioPreset(
             id = "vocal_god",
-            name = "Vocal God",
+            name = "Vocal Clarity",
             category = PresetCategory.VOCAL,
             isBuiltIn = true,
-            description = "Intimate, forward lead vocals with sibilance control and zero bass mud.",
+            description = "Clear and forward vocals with natural instruments and smooth upper frequencies.",
             profile = SoundProfile(
                 id = "vocal_god",
-                name = "Vocal God",
-                eq = eqWithGains(0.5f, 1.0f, 1.0f, 0.5f, 0f, -0.5f, -1.5f, -1.5f, -0.5f, 0.5f, 1.5f, 2.5f, 3.5f, 4.0f, 3.5f, 2.5f, 1.0f, -1.0f, 0.5f, 1.5f),
-                bass = BassConfig(enabled = true, subBassIntensity = 0.30f, bassDepthDb = 1.5f, midBassReductionDb = 3.0f, harmonicIntensity = 0.20f),
-                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.75f, femaleVocalPresence = 0.85f, acousticClarity = 0.70f, dialogueClarity = 0.75f, deEsserAmount = 0.65f, harshnessReduction = 0.50f),
-                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -20f, ratio = 2.2f, makeupGainDb = 1.5f),
+                name = "Vocal Clarity",
+                eq = eqWithGains(0.5f, 0.8f, 0.8f, 0.4f, 0f, -0.5f, -1.5f, -1.5f, -0.5f, 0.5f, 1.5f, 2.5f, 3.5f, 4.2f, 3.8f, 2.5f, 1.0f, -1.0f, 0.5f, 1.2f, preamp = -1.5f),
+                bass = BassConfig(enabled = true, subBassIntensity = 0.25f, bassDepthDb = 1.2f, midBassReductionDb = 3.0f, harmonicIntensity = 0.15f),
+                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.78f, femaleVocalPresence = 0.88f, acousticClarity = 0.72f, dialogueClarity = 0.78f, deEsserAmount = 0.65f, harshnessReduction = 0.55f),
+                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -20f, ratio = 2.2f, makeupGainDb = 2.0f, limiterEnabled = true),
                 spatial = SpatialConfig(enabled = true, stereoWidth = 1.05f, midSideBalance = -0.15f)
             )
         ),
         AudioPreset(
             id = "audiophile_balanced",
-            name = "Audiophile Balanced",
+            name = "Balanced",
             category = PresetCategory.AUDIOPHILE,
             isBuiltIn = true,
-            description = "Natural Harman-inspired balance with micro-detail and transparent dynamics.",
+            description = "Neutral, natural sound with clean instrument separation.",
             profile = SoundProfile(
                 id = "audiophile_balanced",
-                name = "Audiophile Balanced",
-                eq = eqWithGains(1.5f, 2.0f, 1.8f, 1.0f, 0.5f, 0f, -0.5f, -0.5f, 0f, 0f, 0f, 0.5f, 1.0f, 1.5f, 1.5f, 1.0f, 0.5f, 0f, 0.8f, 1.2f, preamp = -1.5f),
-                bass = BassConfig(enabled = true, subBassIntensity = 0.35f, bassDepthDb = 2.0f, punch = 0.30f, warmth = 0.15f, midBassReductionDb = 1.0f, harmonicIntensity = 0.15f),
-                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.25f, femaleVocalPresence = 0.30f, acousticClarity = 0.45f, airEnhancement = 0.35f, deEsserAmount = 0.35f),
+                name = "Balanced",
+                eq = eqWithGains(1.0f, 1.2f, 1.0f, 0.6f, 0.3f, 0f, -0.4f, -0.4f, 0f, 0f, 0f, 0.4f, 0.8f, 1.0f, 1.0f, 0.8f, 0.4f, 0f, 0.6f, 0.8f, preamp = -0.8f),
+                bass = BassConfig(enabled = true, subBassIntensity = 0.30f, bassDepthDb = 1.5f, punch = 0.25f, warmth = 0.10f, midBassReductionDb = 0.8f, harmonicIntensity = 0.10f),
+                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.20f, femaleVocalPresence = 0.25f, acousticClarity = 0.40f, airEnhancement = 0.30f, deEsserAmount = 0.30f),
                 dynamics = DynamicsConfig(compressorEnabled = false, limiterEnabled = true, limiterCeilingDb = -0.2f),
-                spatial = SpatialConfig(enabled = true, stereoWidth = 1.08f, crossfeedAmount = 0.15f, virtualAmbience = 0.05f)
+                spatial = SpatialConfig(enabled = true, stereoWidth = 1.06f, crossfeedAmount = 0.14f, virtualAmbience = 0.04f)
             )
         ),
         AudioPreset(

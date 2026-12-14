@@ -11,11 +11,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object BudsColors {
-    val Background = Color(0xFF050505)
+    val Background = Color(0xFF000000)
     val Surface = Color(0xFF111111)
-    val ElevatedSurface = Color(0xFF1A1A1A)
+    val ElevatedSurface = Color(0xFF191919)
     val PrimaryText = Color(0xFFFFFFFF)
-    val SecondaryText = Color(0xFF929292)
+    val SecondaryText = Color(0xFFA0A0A0)
     val AccentRed = Color(0xFFE53935)
     val AccentRedDim = Color(0x33E53935)
     val Divider = Color(0xFF292929)
@@ -41,30 +41,29 @@ private val BudsDarkColorScheme = darkColorScheme(
 
 val BudsTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        letterSpacing = 1.5.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 32.sp,
+        letterSpacing = (-0.5).sp,
         color = BudsColors.PrimaryText
     ),
     displayMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        letterSpacing = 1.2.sp,
+        fontSize = 24.sp,
+        letterSpacing = (-0.25).sp,
         color = BudsColors.PrimaryText
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        letterSpacing = 1.0.sp,
         color = BudsColors.PrimaryText
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
+        fontSize = 17.sp,
         color = BudsColors.PrimaryText
     ),
     titleMedium = TextStyle(
@@ -77,26 +76,27 @@ val BudsTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
+        lineHeight = 22.sp,
         color = BudsColors.PrimaryText
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
+        lineHeight = 18.sp,
         color = BudsColors.SecondaryText
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
-        letterSpacing = 0.8.sp,
         color = BudsColors.PrimaryText
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        letterSpacing = 1.2.sp,
+        fontSize = 11.sp,
+        letterSpacing = 0.4.sp,
         color = BudsColors.SecondaryText
     )
 )

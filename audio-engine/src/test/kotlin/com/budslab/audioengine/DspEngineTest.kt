@@ -138,4 +138,35 @@ class DspEngineTest {
         }
         assertFalse("Unexpected clipping on safe pink noise", pipeline.latestMetrics.isClipping)
     }
+
+    @Test
+    fun `dsp pipeline handles sample rate transitions safely`() {
+        val pipeline = DspPipeline(44100)
+        pipeline.configure(SoundProfile(), 44100, immediate = true)
+        val buf44 = FloatArray(512) { idx -> sin(2.0 * PI * 440.0 * (idx / 2) / 44100.0).toFloat() * 0.4f }
+        pipeline.processInterleavedStereo(buf44)
+        assertEquals(44100, pipeline.latestMetrics.sampleRateHz)
+
+        pipeline.updateSampleRate(96000)
+        val buf96 = FloatArray(512) { idx -> sin(2.0 * PI * 440.0 * (idx / 2) / 96000.0).toFloat() * 0.4f }
+        pipeline.processInterleavedStereo(buf96)
+        assertEquals(96000, pipeline.latestMetrics.sampleRateHz)
+        assertTrue(buf96.all { it.isFinite() && abs(it) <= 1.0f })
+    }
+
+    @Test
+    fun `dsp metrics reflect bass vs treble energy accurately`() {
+        val pipeline = DspPipeline(48000)
+        pipeline.configure(SoundProfile(masterBypass = true), 48000, immediate = true)
+
+        val bassBuf = FloatArray(2048) { idx -> sin(2.0 * PI * 70.0 * (idx / 2) / 48000.0).toFloat() * 0.5f }
+        pipeline.processInterleavedStereo(bassBuf)
+        val bassSnapshot = pipeline.latestMetrics
+        assertTrue("Expected higher bassEnergy than trebleEnergy for 70 Hz tone", bassSnapshot.bassEnergy > bassSnapshot.trebleEnergy)
+
+        val trebleBuf = FloatArray(2048) { idx -> sin(2.0 * PI * 9000.0 * (idx / 2) / 48000.0).toFloat() * 0.5f }
+        pipeline.processInterleavedStereo(trebleBuf)
+        val trebleSnapshot = pipeline.latestMetrics
+        assertTrue("Expected higher trebleEnergy than bassEnergy for 9 kHz tone", trebleSnapshot.trebleEnergy > trebleSnapshot.bassEnergy)
+    }
 }

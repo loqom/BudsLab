@@ -46,10 +46,12 @@ import com.budslab.domain.model.FilterType
 fun SoundStudioScreen(
     onBack: () -> Unit,
     onNavigateParametric: () -> Unit,
+    onNavigateSubLab: (String) -> Unit = {},
     viewModel: SoundStudioViewModel = hiltViewModel()
 ) {
     val profile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val slot by viewModel.activeSlot.collectAsStateWithLifecycle()
+    val quickPresets by viewModel.quickPresets.collectAsStateWithLifecycle()
     var editRightChannel by remember { mutableStateOf(false) }
 
     val responseCurve = remember(profile.eq) {
@@ -62,14 +64,14 @@ fun SoundStudioScreen(
             .background(BudsColors.Background)
     ) {
         BudsTopBar(
-            title = "SOUND STUDIO",
-            subtitle = "20-BAND GRAPHIC EQ // A/B COMPARE",
+            title = "Equalizer",
+            subtitle = "20-band graphic EQ & advanced DSP",
             onBack = onBack,
             actions = {
                 BudsStatusPill(
-                    text = if (profile.eq.enabled && !profile.masterBypass) "ACTIVE" else "BYPASS",
-                    active = profile.eq.enabled && !profile.masterBypass,
-                    onClick = { viewModel.updateProfile { it.copy(eq = it.eq.copy(enabled = !it.eq.enabled)) } }
+                    text = if (!profile.masterBypass) "Master On" else "Bypassed",
+                    active = !profile.masterBypass,
+                    onClick = { viewModel.updateProfile { it.copy(masterBypass = !it.masterBypass) } }
                 )
             }
         )
@@ -83,6 +85,22 @@ fun SoundStudioScreen(
         ) {
             FrequencyResponseGraph(responsePointsDb = responseCurve)
 
+            // Preset selector strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickPresets.forEach { preset ->
+                    BudsStatusPill(
+                        text = preset.name,
+                        active = profile.id == preset.id,
+                        onClick = { viewModel.applyPreset(preset) }
+                    )
+                }
+            }
+
             // A/B & Channel Controls
             BudsCard {
                 Row(
@@ -90,17 +108,22 @@ fun SoundStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BudsStatusPill(text = "SLOT A", active = slot == "A", onClick = { viewModel.switchSlot("A") })
-                    BudsStatusPill(text = "SLOT B", active = slot == "B", onClick = { viewModel.switchSlot("B") })
+                    BudsStatusPill(text = "Slot A", active = slot == "A", onClick = { viewModel.switchSlot("A") })
+                    BudsStatusPill(text = "Slot B", active = slot == "B", onClick = { viewModel.switchSlot("B") })
                     Spacer(modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = { viewModel.copyToOtherSlot() }) {
-                        Text("COPY A↔B", style = MaterialTheme.typography.labelSmall)
+                        Text("Copy A↔B", style = MaterialTheme.typography.labelSmall)
                     }
                     OutlinedButton(onClick = { viewModel.resetEq() }) {
-                        Text("FLAT", style = MaterialTheme.typography.labelSmall)
+                        Text("Reset", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                BudsSwitchRow(
+                    title = "Enable 20-Band Equalizer",
+                    checked = profile.eq.enabled,
+                    onCheckedChange = { en -> viewModel.updateProfile { it.copy(eq = it.eq.copy(enabled = en)) } }
+                )
                 BudsLabeledSlider(
                     label = "Preamp Gain",
                     valueText = AudioFormatters.formatDb(profile.eq.preampDb),
@@ -110,7 +133,7 @@ fun SoundStudioScreen(
                 )
                 BudsSwitchRow(
                     title = "Auto Headroom Management",
-                    subtitle = "Automatically attenuates preamp to prevent digital clipping on boosts",
+                    subtitle = "Prevents digital clipping when boosting frequencies",
                     checked = profile.eq.autoHeadroom,
                     onCheckedChange = { v -> viewModel.updateProfile { it.copy(eq = it.eq.copy(autoHeadroom = v)) } }
                 )
@@ -122,23 +145,29 @@ fun SoundStudioScreen(
                 )
                 if (profile.eq.independentChannels) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BudsStatusPill(text = "EDIT LEFT", active = !editRightChannel, onClick = { editRightChannel = false })
-                        BudsStatusPill(text = "EDIT RIGHT", active = editRightChannel, onClick = { editRightChannel = true })
+                        BudsStatusPill(text = "Edit Left", active = !editRightChannel, onClick = { editRightChannel = false })
+                        BudsStatusPill(text = "Edit Right", active = editRightChannel, onClick = { editRightChannel = true })
                     }
                 }
             }
 
-            Button(
-                onClick = onNavigateParametric,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = BudsColors.ElevatedSurface)
+            // Sub-labs quick navigation strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("OPEN 8-NODE PARAMETRIC EQ EDITOR →", style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(onClick = onNavigateParametric) { Text("Parametric EQ") }
+                OutlinedButton(onClick = { onNavigateSubLab("bass_lab") }) { Text("Bass Lab") }
+                OutlinedButton(onClick = { onNavigateSubLab("vocal_lab") }) { Text("Vocal Lab") }
+                OutlinedButton(onClick = { onNavigateSubLab("dynamics") }) { Text("Dynamics") }
+                OutlinedButton(onClick = { onNavigateSubLab("spatial_lab") }) { Text("Spatial") }
             }
 
             BudsSectionHeader(
-                title = "20-BAND LOGARITHMIC EQUALISER",
-                trailing = if (editRightChannel && profile.eq.independentChannels) "RIGHT CH" else "STEREO / LEFT"
+                title = "20-Band Equalizer",
+                trailing = if (editRightChannel && profile.eq.independentChannels) "Right Channel" else "Stereo"
             )
 
             val bands = if (editRightChannel && profile.eq.independentChannels) {

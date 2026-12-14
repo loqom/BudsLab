@@ -35,11 +35,15 @@ class VocalClarityProcessor(private var sampleRateHz: Int = 48000) {
 
     private var config = VocalConfig()
     private var sibilanceEnv = 0f
+    private var sibilanceCoeff = 0.998f
+    private var lastDeEssCutDb = 0f
+    private var deEssUpdateCounter = 0
 
     fun configure(newConfig: VocalConfig, sr: Int) {
         config = newConfig
-        sampleRateHz = sr
+        sampleRateHz = sr.coerceAtLeast(8000)
         val active = newConfig.enabled
+        sibilanceCoeff = exp(-1.0 / (0.015 * sampleRateHz)).toFloat()
 
         val maleDb = (newConfig.maleVocalPresence * 4.5f).coerceIn(0f, 5f)
         val femaleDb = (newConfig.femaleVocalPresence * 4.5f + newConfig.dialogueClarity * 1.5f).coerceIn(0f, 6f)
@@ -91,18 +95,23 @@ class VocalClarityProcessor(private var sampleRateHz: Int = 48000) {
         l = airShelfL.processSample(l)
         r = airShelfR.processSample(r)
 
-        // Dynamic De-Esser
+        // Dynamic De-Esser (throttled coefficient updates to avoid per-sample trig overhead)
         if (config.deEsserAmount > 0.01f) {
             val sibL = abs(deEssSidechainL.processSample(l))
             val sibR = abs(deEssSidechainR.processSample(r))
             val peakSib = maxOf(sibL, sibR)
-            val coeff = exp(-1.0 / (0.015 * sampleRateHz)).toFloat()
-            sibilanceEnv = sibilanceEnv * coeff + peakSib * (1f - coeff)
+            sibilanceEnv = sibilanceEnv * sibilanceCoeff + peakSib * (1f - sibilanceCoeff)
 
-            val excess = (sibilanceEnv - 0.08f).coerceAtLeast(0f)
-            val cutDb = -(excess * 24f * config.deEsserAmount).coerceIn(0f, 8f)
-            deEssCutL.setParameters(FilterType.PEAKING, 6800f, cutDb, 2.2f, sampleRateHz, true)
-            deEssCutR.setParameters(FilterType.PEAKING, 6800f, cutDb, 2.2f, sampleRateHz, true)
+            if (++deEssUpdateCounter >= 32) {
+                deEssUpdateCounter = 0
+                val excess = (sibilanceEnv - 0.08f).coerceAtLeast(0f)
+                val cutDb = -(excess * 24f * config.deEsserAmount).coerceIn(0f, 8f)
+                if (abs(cutDb - lastDeEssCutDb) > 0.15f) {
+                    lastDeEssCutDb = cutDb
+                    deEssCutL.setParameters(FilterType.PEAKING, 6800f, cutDb, 2.2f, sampleRateHz, true)
+                    deEssCutR.setParameters(FilterType.PEAKING, 6800f, cutDb, 2.2f, sampleRateHz, true)
+                }
+            }
             l = deEssCutL.processSample(l)
             r = deEssCutR.processSample(r)
         }

@@ -47,6 +47,8 @@ data class AudioMetricsSnapshot(
     val isClipping: Boolean = false,
     val stereoCorrelation: Float = 1f,
     val spectrumMagnitudes: FloatArray = FloatArray(64) { 0f },
+    val bassEnergy: Float = 0f,
+    val trebleEnergy: Float = 0f,
     val sampleRateHz: Int = 48000,
     val processingTimeMicros: Long = 0L
 ) {

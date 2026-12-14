@@ -59,11 +59,12 @@ class BudsDspAudioProcessor @Inject constructor() : BaseAudioProcessor() {
         ) {
             throw UnhandledAudioFormatException(inputAudioFormat)
         }
-        if (inputAudioFormat.channelCount != 2) {
+        if (inputAudioFormat.channelCount != 1 && inputAudioFormat.channelCount != 2) {
             throw UnhandledAudioFormatException(inputAudioFormat)
         }
         pipeline.updateSampleRate(inputAudioFormat.sampleRate)
         // Preserve PCM_FLOAT when input is float; otherwise output PCM_16BIT.
+        // Output channel count matches input channel count (1 or 2).
         val outEncoding = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
             C.ENCODING_PCM_FLOAT
         } else {
@@ -81,37 +82,70 @@ class BudsDspAudioProcessor @Inject constructor() : BaseAudioProcessor() {
         if (remaining == 0) return
 
         val isFloatInput = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
-        val sampleCount = if (isFloatInput) remaining / 4 else remaining / 2
-        if (floatScratch.size < sampleCount) {
-            floatScratch = FloatArray(sampleCount)
+        val isMono = inputAudioFormat.channelCount == 1
+        val inputSamples = if (isFloatInput) remaining / 4 else remaining / 2
+        val stereoSamples = if (isMono) inputSamples * 2 else inputSamples
+
+        if (floatScratch.size < stereoSamples) {
+            floatScratch = FloatArray(stereoSamples)
         }
 
-        if (isFloatInput) {
-            for (i in 0 until sampleCount) {
-                floatScratch[i] = inputBuffer.float
+        if (isMono) {
+            if (isFloatInput) {
+                for (i in 0 until inputSamples) {
+                    val s = inputBuffer.float
+                    floatScratch[i * 2] = s
+                    floatScratch[i * 2 + 1] = s
+                }
+            } else {
+                for (i in 0 until inputSamples) {
+                    val s = inputBuffer.short / 32768.0f
+                    floatScratch[i * 2] = s
+                    floatScratch[i * 2 + 1] = s
+                }
             }
         } else {
-            for (i in 0 until sampleCount) {
-                floatScratch[i] = inputBuffer.short / 32768.0f
+            if (isFloatInput) {
+                for (i in 0 until inputSamples) {
+                    floatScratch[i] = inputBuffer.float
+                }
+            } else {
+                for (i in 0 until inputSamples) {
+                    floatScratch[i] = inputBuffer.short / 32768.0f
+                }
             }
         }
 
         // Always run pipeline so metrics/FFT update even when masterBypass / playerBypass is active
-        pipeline.processInterleavedStereo(floatScratch, sampleCount)
+        pipeline.processInterleavedStereo(floatScratch, stereoSamples)
         _metrics.value = pipeline.latestMetrics
 
         val isFloatOutput = outputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
-        val outBytes = if (isFloatOutput) sampleCount * 4 else sampleCount * 2
+        val outSampleCount = inputSamples
+        val outBytes = if (isFloatOutput) outSampleCount * 4 else outSampleCount * 2
         val outBuffer = replaceOutputBuffer(outBytes).order(ByteOrder.nativeOrder())
 
-        if (isFloatOutput) {
-            for (i in 0 until sampleCount) {
-                outBuffer.putFloat(floatScratch[i].coerceIn(-1.0f, 1.0f))
+        if (isMono) {
+            if (isFloatOutput) {
+                for (i in 0 until inputSamples) {
+                    outBuffer.putFloat(floatScratch[i * 2].coerceIn(-1.0f, 1.0f))
+                }
+            } else {
+                for (i in 0 until inputSamples) {
+                    val s = (floatScratch[i * 2].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+                    outBuffer.putShort(s)
+                }
             }
         } else {
-            for (i in 0 until sampleCount) {
-                val s = (floatScratch[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
-                outBuffer.putShort(s)
+            if (isFloatOutput) {
+                for (i in 0 until outSampleCount) {
+                    outBuffer.putFloat(floatScratch[i].coerceIn(-1.0f, 1.0f))
+                }
+            } else {
+                for (i in 0 until outSampleCount) {
+                    val s = (floatScratch[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+                    outBuffer.putShort(s)
+                }
             }
         }
         outBuffer.flip()

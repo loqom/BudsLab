@@ -55,8 +55,8 @@ fun SettingsScreen(
             .background(BudsColors.Background)
     ) {
         BudsTopBar(
-            title = "SETTINGS",
-            subtitle = "QUALITY MODE & PREFERENCES",
+            title = "Settings",
+            subtitle = "Audio quality, DSP & app info",
             onBack = onBack
         )
 
@@ -68,12 +68,12 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             BudsCard {
-                Text("DSP PROCESSING QUALITY", style = MaterialTheme.typography.labelSmall)
+                Text("Audio Quality", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProcessingQualityMode.entries.forEach { mode ->
                         BudsStatusPill(
-                            text = mode.name.replace('_', ' '),
+                            text = mode.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() },
                             active = profile.qualityMode == mode,
                             onClick = { viewModel.setQualityMode(mode) }
                         )
@@ -81,20 +81,22 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Maximum Quality runs full 32-bit float EQ, harmonic bass synthesis, vocal de-essing, multiband dynamics, and M/S spatial.",
+                    "Maximum quality runs full 32-bit float EQ, harmonic bass synthesis, vocal de-essing, multiband dynamics, and stereo shaping.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
 
             BudsCard {
+                Text("DSP Settings", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
                 BudsSwitchRow(
                     title = "System-Wide AudioEffect Sync",
-                    subtitle = "Syncs EQ to Android AudioEffect when permitted by OS",
+                    subtitle = "Attempts to sync EQ to Android AudioEffect when permitted by OS",
                     checked = systemWide,
                     onCheckedChange = { viewModel.setSystemWideEnabled(it) }
                 )
                 BudsSwitchRow(
-                    title = "Auto-Apply on Galaxy Buds Connect",
+                    title = "Auto-Apply on Earbuds Connect",
                     subtitle = "Automatically activates your sound profile on A2DP connect",
                     checked = autoApply,
                     onCheckedChange = { viewModel.setAutoApply(it) }
@@ -108,11 +110,16 @@ fun SettingsScreen(
                 )
             }
 
-            OutlinedButton(
-                onClick = onOpenAboutPermissions,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("ABOUT & PERMISSIONS →", style = MaterialTheme.typography.labelLarge)
+            BudsCard {
+                Text("Theme", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Nothing X-Inspired Dark (#000000 / #E53935)", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            BudsCard(onClick = onOpenAboutPermissions) {
+                Text("About Buds Lab", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Version 1.0.0 • Offline & Privacy-First • Tap for Permissions", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(modifier = Modifier.height(20.dp))
         }

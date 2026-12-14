@@ -54,11 +54,16 @@ class EqualizerBank(private var sampleRateHz: Int = 48000) {
         }
 
         val autoHeadroomDb = if (config.autoHeadroom && config.enabled) {
-            -maxPositiveBoost.coerceIn(0f, 12f) * 0.6f
+            -maxPositiveBoost.coerceIn(0f, 12f) * 0.5f
         } else {
             0f
         }
-        val effectivePreampDb = (config.preampDb + autoHeadroomDb).coerceIn(-18f, 12f)
+        // Avoid double-attenuation when preset already specifies negative preamp alongside autoHeadroom
+        val effectivePreampDb = if (config.autoHeadroom && config.enabled) {
+            minOf(config.preampDb, autoHeadroomDb).coerceIn(-18f, 12f)
+        } else {
+            config.preampDb.coerceIn(-18f, 12f)
+        }
         targetPreampLinear = AudioFormatters.dbToLinear(effectivePreampDb)
         if (immediate) preampLinear = targetPreampLinear
     }

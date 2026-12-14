@@ -33,14 +33,42 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
     private var scratchEnvDb = -60f
     private var scratchGrDb = 0f
 
+    // Precomputed coefficients (updated in configure)
+    private var compAttackCoeff = 0.99f
+    private var compReleaseCoeff = 0.999f
+    private var limiterReleaseCoeff = 0.999f
+    private var lowAttackCoeff = 0.99f
+    private var lowReleaseCoeff = 0.999f
+    private var midAttackCoeff = 0.99f
+    private var midReleaseCoeff = 0.999f
+    private var highAttackCoeff = 0.99f
+    private var highReleaseCoeff = 0.999f
+    private var makeupLinear = 1.0f
+    private var limiterCeilingLinear = 0.966f
+
     fun configure(newConfig: DynamicsConfig, sr: Int) {
         config = newConfig
-        sampleRateHz = sr
-        lowLpL.setParameters(FilterType.LOW_PASS, 180f, 0f, 0.707f, sr, newConfig.multibandEnabled)
-        lowLpR.setParameters(FilterType.LOW_PASS, 180f, 0f, 0.707f, sr, newConfig.multibandEnabled)
-        highHpL.setParameters(FilterType.HIGH_PASS, 3500f, 0f, 0.707f, sr, newConfig.multibandEnabled)
-        highHpR.setParameters(FilterType.HIGH_PASS, 3500f, 0f, 0.707f, sr, newConfig.multibandEnabled)
+        sampleRateHz = sr.coerceAtLeast(8000)
+        lowLpL.setParameters(FilterType.LOW_PASS, 180f, 0f, 0.707f, sampleRateHz, newConfig.multibandEnabled)
+        lowLpR.setParameters(FilterType.LOW_PASS, 180f, 0f, 0.707f, sampleRateHz, newConfig.multibandEnabled)
+        highHpL.setParameters(FilterType.HIGH_PASS, 3500f, 0f, 0.707f, sampleRateHz, newConfig.multibandEnabled)
+        highHpR.setParameters(FilterType.HIGH_PASS, 3500f, 0f, 0.707f, sampleRateHz, newConfig.multibandEnabled)
+
+        compAttackCoeff = timeToCoeff(newConfig.attackMs.coerceAtLeast(0.5f))
+        compReleaseCoeff = timeToCoeff(newConfig.releaseMs.coerceAtLeast(5f))
+        limiterReleaseCoeff = timeToCoeff(newConfig.limiterReleaseMs.coerceAtLeast(5f))
+        lowAttackCoeff = timeToCoeff(15f)
+        lowReleaseCoeff = timeToCoeff(140f)
+        midAttackCoeff = timeToCoeff(10f)
+        midReleaseCoeff = timeToCoeff(100f)
+        highAttackCoeff = timeToCoeff(6f)
+        highReleaseCoeff = timeToCoeff(80f)
+        makeupLinear = AudioFormatters.dbToLinear(newConfig.makeupGainDb)
+        limiterCeilingLinear = AudioFormatters.dbToLinear(newConfig.limiterCeilingDb.coerceIn(-6f, -0.05f))
     }
+
+    private fun timeToCoeff(ms: Float): Float =
+        exp(-1.0 / ((ms / 1000.0) * sampleRateHz)).toFloat()
 
     fun processFrame(frame: StereoFrame) {
         var l = frame.left
@@ -55,11 +83,11 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
             val midL = l - lowL - highL
             val midR = r - lowR - highR
 
-            val gLow = computeCompressorGainScalar(maxOf(abs(lowL), abs(lowR)), lowEnvDb, config.lowBandThresholdDb, config.lowBandRatio, 3f, 15f, 140f)
+            val gLow = computeCompressorGainScalar(maxOf(abs(lowL), abs(lowR)), lowEnvDb, config.lowBandThresholdDb, config.lowBandRatio, 3f, lowAttackCoeff, lowReleaseCoeff)
             lowEnvDb = scratchEnvDb
-            val gMid = computeCompressorGainScalar(maxOf(abs(midL), abs(midR)), midEnvDb, config.midBandThresholdDb, config.midBandRatio, 3f, 10f, 100f)
+            val gMid = computeCompressorGainScalar(maxOf(abs(midL), abs(midR)), midEnvDb, config.midBandThresholdDb, config.midBandRatio, 3f, midAttackCoeff, midReleaseCoeff)
             midEnvDb = scratchEnvDb
-            val gHigh = computeCompressorGainScalar(maxOf(abs(highL), abs(highR)), highEnvDb, config.highBandThresholdDb, config.highBandRatio, 3f, 6f, 80f)
+            val gHigh = computeCompressorGainScalar(maxOf(abs(highL), abs(highR)), highEnvDb, config.highBandThresholdDb, config.highBandRatio, 3f, highAttackCoeff, highReleaseCoeff)
             highEnvDb = scratchEnvDb
 
             l = lowL * gLow + midL * gMid + highL * gHigh
@@ -74,14 +102,13 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
                 thresholdDb = config.thresholdDb,
                 ratio = config.ratio,
                 kneeDb = config.kneeDb,
-                attackMs = config.attackMs,
-                releaseMs = config.releaseMs
+                attackCoeff = compAttackCoeff,
+                releaseCoeff = compReleaseCoeff
             )
             compEnvDb = scratchEnvDb
             totalGrDb += scratchGrDb
-            val makeup = AudioFormatters.dbToLinear(config.makeupGainDb)
-            l *= gain * makeup
-            r *= gain * makeup
+            l *= gain * makeupLinear
+            r *= gain * makeupLinear
         }
 
         if (config.softClipperEnabled) {
@@ -90,14 +117,13 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
         }
 
         if (config.limiterEnabled) {
-            val ceiling = AudioFormatters.dbToLinear(config.limiterCeilingDb.coerceIn(-6f, -0.05f))
+            val ceiling = limiterCeilingLinear
             val peak = maxOf(abs(l), abs(r))
             val targetGain = if (peak > ceiling && peak > 1e-7f) ceiling / peak else 1.0f
-            val releaseCoeff = exp(-1.0 / ((config.limiterReleaseMs / 1000.0) * sampleRateHz)).toFloat()
             limiterGain = if (targetGain < limiterGain) {
                 targetGain
             } else {
-                limiterGain * releaseCoeff + targetGain * (1f - releaseCoeff)
+                limiterGain * limiterReleaseCoeff + targetGain * (1f - limiterReleaseCoeff)
             }
             if (limiterGain < 0.999f) {
                 totalGrDb += AudioFormatters.linearToDb(limiterGain)
@@ -117,12 +143,10 @@ class DynamicsProcessor(private var sampleRateHz: Int = 48000) {
         thresholdDb: Float,
         ratio: Float,
         kneeDb: Float,
-        attackMs: Float,
-        releaseMs: Float
+        attackCoeff: Float,
+        releaseCoeff: Float
     ): Float {
         val inputDb = AudioFormatters.linearToDb(peak)
-        val attackCoeff = exp(-1.0 / ((attackMs.coerceAtLeast(0.5f) / 1000.0) * sampleRateHz)).toFloat()
-        val releaseCoeff = exp(-1.0 / ((releaseMs.coerceAtLeast(5f) / 1000.0) * sampleRateHz)).toFloat()
         val envDb = if (inputDb > prevEnvDb) {
             prevEnvDb * attackCoeff + inputDb * (1f - attackCoeff)
         } else {

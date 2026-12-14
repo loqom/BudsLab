@@ -78,7 +78,7 @@ fun BudsTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(BudsColors.Background)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
@@ -93,7 +93,7 @@ fun BudsTopBar(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title.uppercase(),
+                text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -101,7 +101,7 @@ fun BudsTopBar(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -143,10 +143,10 @@ fun BudsStatusPill(
                     .background(if (active) BudsColors.PrimaryText else BudsColors.SecondaryText)
             )
             Text(
-                text = text.uppercase(),
+                text = text,
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = if (active) BudsColors.PrimaryText else BudsColors.SecondaryText,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             )
         }
@@ -166,10 +166,9 @@ fun BudsSectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = BudsColors.SecondaryText,
-                letterSpacing = 1.6.sp
+            text = title,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = BudsColors.SecondaryText
             )
         )
         if (trailing != null) {
