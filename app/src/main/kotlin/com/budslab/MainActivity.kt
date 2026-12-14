@@ -4,15 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -56,11 +59,11 @@ private data class BottomNavTab(
     val icon: ImageVector
 )
 
-private val bottomNavTabs = listOf(
+private val bottomTabs = listOf(
     BottomNavTab("dashboard", "Home", Icons.Default.Home),
     BottomNavTab("sound_studio", "Equalizer", Icons.Default.Equalizer),
-    BottomNavTab("music_player", "Player", Icons.Default.LibraryMusic),
-    BottomNavTab("buds_panel", "Devices", Icons.Default.Bluetooth)
+    BottomNavTab("buds_panel", "Devices", Icons.Default.Headphones),
+    BottomNavTab("settings", "Settings", Icons.Default.Settings)
 )
 
 @AndroidEntryPoint
@@ -81,20 +84,20 @@ fun BudsLabRoot() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in bottomNavTabs.map { it.route }
+    val showBottomBar = currentRoute in bottomTabs.map { it.route }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = BudsColors.Background,
         bottomBar = {
             if (showBottomBar) {
-                androidx.compose.foundation.layout.Column {
+                Column(modifier = Modifier.background(BudsColors.Surface)) {
                     HorizontalDivider(thickness = 1.dp, color = BudsColors.Divider)
                     NavigationBar(
                         containerColor = BudsColors.Surface,
-                        contentColor = BudsColors.PrimaryText
+                        tonalElevation = 0.dp
                     ) {
-                        bottomNavTabs.forEach { tab ->
+                        bottomTabs.forEach { tab ->
                             val selected = currentRoute == tab.route
                             NavigationBarItem(
                                 selected = selected,
@@ -107,8 +110,18 @@ fun BudsLabRoot() {
                                         restoreState = true
                                     }
                                 },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = BudsColors.AccentRed,
                                     selectedTextColor = BudsColors.PrimaryText,

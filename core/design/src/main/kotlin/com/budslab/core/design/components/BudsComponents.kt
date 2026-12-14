@@ -206,7 +206,7 @@ fun BudsLabeledSlider(
                 text = valueText,
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = if (enabled) BudsColors.AccentRed else BudsColors.SecondaryText,
-                    fontFamily = FontFamily.Monospace
+                    fontFeatureSettings = "tnum"
                 )
             )
         }

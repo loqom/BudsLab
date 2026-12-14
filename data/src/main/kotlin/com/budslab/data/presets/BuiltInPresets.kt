@@ -84,6 +84,22 @@ object BuiltInPresets {
             )
         ),
         AudioPreset(
+            id = "custom",
+            name = "Custom",
+            category = PresetCategory.CUSTOM,
+            isBuiltIn = true,
+            description = "User-controlled equalizer and DSP parameters.",
+            profile = SoundProfile(
+                id = "custom",
+                name = "Custom",
+                eq = EqConfig(enabled = true, preampDb = 0f),
+                bass = BassConfig(enabled = true, subBassIntensity = 0.40f, bassDepthDb = 2.5f, punch = 0.35f, warmth = 0.20f, midBassReductionDb = 1.0f, harmonicIntensity = 0.25f),
+                vocal = VocalConfig(enabled = true, maleVocalPresence = 0.35f, femaleVocalPresence = 0.45f, acousticClarity = 0.40f, trebleBrightness = 0.25f, airEnhancement = 0.30f, deEsserAmount = 0.35f),
+                dynamics = DynamicsConfig(compressorEnabled = true, thresholdDb = -18f, ratio = 2.0f, makeupGainDb = 1.0f, limiterEnabled = true, limiterCeilingDb = -0.2f),
+                spatial = SpatialConfig(enabled = true, stereoWidth = 1.10f, crossfeedAmount = 0.10f)
+            )
+        ),
+        AudioPreset(
             id = "studio_reference",
             name = "Studio Reference",
             category = PresetCategory.AUDIOPHILE,

@@ -67,12 +67,12 @@ fun BluetoothManagerScreen(
             .background(BudsColors.Background)
     ) {
         BudsTopBar(
-            title = "BLUETOOTH MANAGER",
-            subtitle = "PAIRED AUDIO DEVICES & SDP",
+            title = "Bluetooth Devices",
+            subtitle = "Paired audio devices & SDP",
             onBack = onBack,
             actions = {
                 OutlinedButton(onClick = { viewModel.refresh() }) {
-                    Text("SCAN", style = MaterialTheme.typography.labelSmall)
+                    Text("Scan", style = MaterialTheme.typography.labelSmall)
                 }
             }
         )
@@ -228,16 +228,16 @@ fun GalaxyBudsPanelScreen(
             }
 
             BudsCard {
-                Text("NOISE CONTROL (CLEAN-ROOM GUARD)", style = MaterialTheme.typography.labelSmall)
+                Text("Noise Control", style = MaterialTheme.typography.labelLarge)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BudsStatusPill("OFF", state.ancMode == AncMode.OFF) { viewModel.requestAncMode(AncMode.OFF) }
+                    BudsStatusPill("Off", state.ancMode == AncMode.OFF) { viewModel.requestAncMode(AncMode.OFF) }
                     BudsStatusPill("ANC", state.ancMode == AncMode.ANC) { viewModel.requestAncMode(AncMode.ANC) }
-                    BudsStatusPill("AMBIENT", state.ancMode == AncMode.AMBIENT) { viewModel.requestAncMode(AncMode.AMBIENT) }
+                    BudsStatusPill("Ambient", state.ancMode == AncMode.AMBIENT) { viewModel.requestAncMode(AncMode.AMBIENT) }
                 }
             }
 
-            BudsSectionHeader(title = "CAPABILITY REPORT")
+            BudsSectionHeader(title = "Capability Report")
             state.capabilities.forEach { cap ->
                 BudsCard {
                     Row(

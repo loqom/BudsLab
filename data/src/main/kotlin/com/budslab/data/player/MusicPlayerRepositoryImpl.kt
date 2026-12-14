@@ -114,9 +114,9 @@ class MusicPlayerRepositoryImpl @Inject constructor(
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                scope.launch {
-                    systemAudioRepository.attachSystemEffectToSession(audioSessionId)
-                }
+                // ExoPlayer audio is processed directly by BudsDspAudioProcessor in 32-bit float;
+                // do not attach Android's Equalizer/DynamicsProcessing to ExoPlayer's own session
+                // to avoid double-processing or OEM effect interference.
                 syncState()
             }
 

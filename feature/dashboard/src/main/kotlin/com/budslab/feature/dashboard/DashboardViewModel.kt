@@ -32,20 +32,27 @@ class DashboardViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
+    private val corePresetIds = listOf(
+        "bass_crystal_vocals",
+        "bass_monster",
+        "vocal_god",
+        "audiophile_balanced",
+        "custom"
+    )
+
     val activeProfile: StateFlow<SoundProfile> = soundProfileRepository.activeProfile
     val budsState: StateFlow<BudsDeviceState> = budsDeviceRepository.deviceState
     val playerState: StateFlow<PlayerState> = musicPlayerRepository.playerState
     val liveMetrics: StateFlow<AudioMetricsSnapshot> = musicPlayerRepository.liveMetrics
     val systemAudio: StateFlow<SystemAudioCapabilities> = systemAudioRepository.capabilities
-    val onboardingCompleted: StateFlow<Boolean> = settingsRepository.onboardingCompleted
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-
     val quickPresets: StateFlow<List<AudioPreset>> = presetRepository.observePresets()
-        .map { list ->
-            val preferredIds = listOf("bass_crystal_vocals", "bass_monster", "vocal_god", "audiophile_balanced")
-            preferredIds.mapNotNull { id -> list.firstOrNull { it.id == id } }
+        .map { all ->
+            val byId = all.associateBy { it.id }
+            corePresetIds.mapNotNull { byId[it] }.ifEmpty { all.take(5) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val onboardingCompleted: StateFlow<Boolean> = settingsRepository.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     fun refreshDevices() {
         viewModelScope.launch {
@@ -69,11 +76,7 @@ class DashboardViewModel @Inject constructor(
     fun setQuickBassDepth(depthDb: Float) {
         viewModelScope.launch {
             soundProfileRepository.updateProfile {
-                it.copy(
-                    id = "custom",
-                    name = "Custom",
-                    bass = it.bass.copy(enabled = true, bassDepthDb = depthDb)
-                )
+                it.copy(bass = it.bass.copy(enabled = true, bassDepthDb = depthDb))
             }
         }
     }
@@ -82,8 +85,6 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             soundProfileRepository.updateProfile {
                 it.copy(
-                    id = "custom",
-                    name = "Custom",
                     vocal = it.vocal.copy(
                         enabled = true,
                         femaleVocalPresence = clarity,
@@ -94,16 +95,14 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    fun setQuickTrebleBrightness(treble: Float) {
+    fun setQuickTrebleBrightness(brightness: Float) {
         viewModelScope.launch {
             soundProfileRepository.updateProfile {
                 it.copy(
-                    id = "custom",
-                    name = "Custom",
                     vocal = it.vocal.copy(
                         enabled = true,
-                        trebleBrightness = treble,
-                        airEnhancement = (treble * 0.9f).coerceIn(0f, 1f)
+                        trebleBrightness = brightness,
+                        airEnhancement = (brightness * 0.9f).coerceIn(0f, 1f)
                     )
                 )
             }
