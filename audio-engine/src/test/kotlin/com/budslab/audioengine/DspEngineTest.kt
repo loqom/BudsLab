@@ -155,7 +155,7 @@ class DspEngineTest {
     }
 
     @Test
-    fun `dsp metrics reflect bass vs treble energy accurately`() {
+    fun `dsp metrics reflect bass midrange and treble energy accurately`() {
         val pipeline = DspPipeline(48000)
         pipeline.configure(SoundProfile(masterBypass = true), 48000, immediate = true)
 
@@ -163,10 +163,19 @@ class DspEngineTest {
         pipeline.processInterleavedStereo(bassBuf)
         val bassSnapshot = pipeline.latestMetrics
         assertTrue("Expected higher bassEnergy than trebleEnergy for 70 Hz tone", bassSnapshot.bassEnergy > bassSnapshot.trebleEnergy)
+        assertTrue("Expected significant bassEnergy for 70 Hz tone, got ${bassSnapshot.bassEnergy}", bassSnapshot.bassEnergy > 0.6f)
+
+        val midBuf = FloatArray(2048) { idx -> sin(2.0 * PI * 1000.0 * (idx / 2) / 48000.0).toFloat() * 0.5f }
+        pipeline.processInterleavedStereo(midBuf)
+        val midSnapshot = pipeline.latestMetrics
+        assertTrue("Expected low bassEnergy for 1 kHz midrange tone, got ${midSnapshot.bassEnergy}", midSnapshot.bassEnergy < 0.25f)
+        assertTrue("Expected low trebleEnergy for 1 kHz midrange tone, got ${midSnapshot.trebleEnergy}", midSnapshot.trebleEnergy < 0.25f)
+        assertTrue("Expected mid-band spectrum peak for 1 kHz tone", midSnapshot.spectrumMagnitudes.max() > 0.1f)
 
         val trebleBuf = FloatArray(2048) { idx -> sin(2.0 * PI * 9000.0 * (idx / 2) / 48000.0).toFloat() * 0.5f }
         pipeline.processInterleavedStereo(trebleBuf)
         val trebleSnapshot = pipeline.latestMetrics
         assertTrue("Expected higher trebleEnergy than bassEnergy for 9 kHz tone", trebleSnapshot.trebleEnergy > trebleSnapshot.bassEnergy)
+        assertTrue("Expected significant trebleEnergy for 9 kHz tone, got ${trebleSnapshot.trebleEnergy}", trebleSnapshot.trebleEnergy > 0.6f)
     }
 }

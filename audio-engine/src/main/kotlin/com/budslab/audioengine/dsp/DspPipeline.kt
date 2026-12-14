@@ -1,5 +1,6 @@
 package com.budslab.audioengine.dsp
 
+import com.budslab.audioengine.analysis.BandEnergySnapshot
 import com.budslab.audioengine.analysis.FftAnalyzer
 import com.budslab.audioengine.dynamics.DynamicsProcessor
 import com.budslab.audioengine.spatial.SpatialProcessor
@@ -31,6 +32,7 @@ class DspPipeline(sampleRateHz: Int = 48000) {
     private val dynamicsProcessor = DynamicsProcessor(sampleRateHz)
     private val spatialProcessor = SpatialProcessor(sampleRateHz)
     private val fftAnalyzer = FftAnalyzer(1024)
+    private val bandEnergy = BandEnergySnapshot()
     private val frame = StereoFrame()
 
     @Volatile
@@ -146,11 +148,7 @@ class DspPipeline(sampleRateHz: Int = 48000) {
         val denom = sqrt(sumSqL * sumSqR).coerceAtLeast(1e-12)
         val corr = (dotLR / denom).toFloat().coerceIn(-1f, 1f)
 
-        val spectrum = fftAnalyzer.computeSpectrum64()
-        var bassSum = 0f
-        for (b in 0 until 16) bassSum += spectrum[b]
-        var trebleSum = 0f
-        for (b in 42 until 64) trebleSum += spectrum[b]
+        val spectrum = fftAnalyzer.analyze(currentSampleRate, bandEnergy)
 
         val elapsedMicros = (System.nanoTime() - startNs) / 1000L
         latestMetrics = AudioMetricsSnapshot(
@@ -162,8 +160,8 @@ class DspPipeline(sampleRateHz: Int = 48000) {
             isClipping = clipping,
             stereoCorrelation = corr,
             spectrumMagnitudes = spectrum,
-            bassEnergy = (bassSum / 16f).coerceIn(0f, 1f),
-            trebleEnergy = (trebleSum / 22f).coerceIn(0f, 1f),
+            bassEnergy = bandEnergy.bass,
+            trebleEnergy = bandEnergy.treble,
             sampleRateHz = currentSampleRate,
             processingTimeMicros = elapsedMicros
         )

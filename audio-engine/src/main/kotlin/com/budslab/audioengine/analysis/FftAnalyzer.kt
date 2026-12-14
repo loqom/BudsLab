@@ -3,11 +3,24 @@ package com.budslab.audioengine.analysis
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * In-place Radix-2 Cooley-Tukey FFT analyzer (1024 points) producing 64 log-spaced spectrum bars.
+ * Reusable holder for instantaneous frequency-band energies (0..1) without heap allocations.
+ */
+class BandEnergySnapshot(
+    var bass: Float = 0f,
+    var mid: Float = 0f,
+    var treble: Float = 0f
+)
+
+/**
+ * In-place Radix-2 Cooley-Tukey FFT analyzer (1024 points) producing:
+ * - 64 log-spaced smoothed spectrum bars for UI visualization
+ * - Sample-rate-aware instantaneous Bass (20-250 Hz), Mid (250-4000 Hz),
+ *   and Treble (4000-16000 Hz) band energies.
  */
 class FftAnalyzer(private val fftSize: Int = 1024) {
     private val re = FloatArray(fftSize)
@@ -24,7 +37,7 @@ class FftAnalyzer(private val fftSize: Int = 1024) {
         ringIdx = (ringIdx + 1) % fftSize
     }
 
-    fun computeSpectrum64(): FloatArray {
+    fun analyze(sampleRateHz: Int, outBands: BandEnergySnapshot): FloatArray {
         for (i in 0 until fftSize) {
             val idx = (ringIdx + i) % fftSize
             re[i] = ring[idx] * window[i]
@@ -46,10 +59,38 @@ class FftAnalyzer(private val fftSize: Int = 1024) {
                 val mag = sqrt(re[k] * re[k] + im[k] * im[k]) / (fftSize * 0.25f)
                 if (mag > peak) peak = mag
             }
-            val dbNorm = ((20.0 * kotlin.math.log10((peak + 1e-6).toDouble()) + 60.0) / 60.0).toFloat().coerceIn(0f, 1f)
+            val dbNorm = ((20.0 * log10((peak + 1e-6).toDouble()) + 60.0) / 60.0).toFloat().coerceIn(0f, 1f)
             outputBars[b] = outputBars[b] * 0.65f + dbNorm * 0.35f
         }
+
+        // Compute unbiased, sample-rate-aware band energies directly from FFT bins
+        val binHz = sampleRateHz.coerceAtLeast(8000).toFloat() / fftSize.toFloat()
+        val normScale = fftSize * 0.25f
+        var bassSq = 0.0
+        var midSq = 0.0
+        var trebleSq = 0.0
+
+        for (k in 1 until half) {
+            val freq = k * binHz
+            val mag = (sqrt(re[k] * re[k] + im[k] * im[k]) / normScale).toDouble()
+            val power = mag * mag
+            when {
+                freq in 20f..250f -> bassSq += power
+                freq > 250f && freq <= 4000f -> midSq += power
+                freq > 4000f && freq <= 16000f -> trebleSq += power
+            }
+        }
+
+        outBands.bass = powerToNormalizedDb(bassSq)
+        outBands.mid = powerToNormalizedDb(midSq)
+        outBands.treble = powerToNormalizedDb(trebleSq)
+
         return outputBars.copyOf()
+    }
+
+    private fun powerToNormalizedDb(powerSum: Double): Float {
+        val rms = sqrt(powerSum)
+        return ((20.0 * log10(rms + 1e-6) + 60.0) / 60.0).toFloat().coerceIn(0f, 1f)
     }
 
     private fun fft(x: FloatArray, y: FloatArray) {
